@@ -39,7 +39,7 @@ jobs:
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
-        run: timeout 19800 python bot.py || true
+        run: timeout 19800 python bot.py
       - name: save sessions
         if: always()
         uses: actions/upload-artifact@v4
