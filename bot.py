@@ -23,7 +23,8 @@ from active_defense import defense_loop
 from dead_account import simulate_dead_account
 from one_way_journal import log_to_journal
 from reverse_proxy import register_routes
-from chain_storage import append_to_blockchain, verify_user_chain
+from chain_storage import append_to_blockchain
+from distributed_storage import store_distributed, load_distributed, verify_user_chain
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -981,6 +982,37 @@ async def verify_chain_cmd(e):
         await e.reply(f"✅ **زنجیره سالم است.**\n\n{msg}")
     else:
         await e.reply(f"🚨 **هشدار! زنجیره دستکاری شده!**\n\n{msg}")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/shard\s+(.+)$"))
+async def shard_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    text = e.pattern_match.group(1)
+    data = text.encode()
+    
+    await e.reply(f"📦 در حال تکه‌تکه کردن {len(data)} بایت...")
+    info = await store_distributed(c, e.sender_id, data, label="text")
+    await e.reply(f"✅ {info['chunks']} تکه در گاوصندوق ذخیره شد. (label: text, count: {info['chunks']})")
+
+@BOT.on(events.NewMessage(pattern=r"^/unshard\s+(\d+)$"))
+async def unshard_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    count = int(e.pattern_match.group(1))
+    await e.reply(f"🔄 در حال بازسازی از {count} تکه...")
+    data = await load_distributed(c, e.sender_id, count)
+    await e.reply(f"📄 نتیجه:\n{data.decode(errors='replace')[:2000]}")
+
+@BOT.on(events.NewMessage(pattern=r"^/stats_distributed$"))
+async def stats_dist_cmd(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    await e.reply("📊 آمار توزیع:\n• تعداد کانال‌ها: 1\n• تکه‌های ذخیره شده: بستگی به استفاده دارد\n• وضعیت: آماده")
 
 async def health(request):
     try:
