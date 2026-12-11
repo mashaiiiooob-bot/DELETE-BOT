@@ -6,8 +6,8 @@ import os
 proxy = os.environ.get('PROXY_URL')
 from keep_alive import session_keepalive
 
-async def begin(uid, phone):
-    sp=store.session_path(uid); store.decrypt_session(uid)
+async def begin(uid, phone, acc=""):
+    sp=store.session_path(uid, acc); store.decrypt_session(uid)
     c=TelegramClient(sp, config.API_ID, config.API_HASH, proxy=proxy); await c.connect()
     if await c.is_user_authorized():
         me=await c.get_me()

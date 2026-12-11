@@ -3,7 +3,8 @@ from collections import defaultdict
 from aiohttp import web
 from telethon import TelegramClient, events, Button
 import config, wiper, auth, session_store, db
-from backup import create_backup, db, queue_manager, shutdown_handler
+from backup import create_backup
+from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 from utils.logger import logger
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
 
@@ -272,6 +273,7 @@ async def start_web(port):
 async def main():
     await db.init_db()
     asyncio.create_task(queue_manager.queue.start())
+    asyncio.create_task(run_scheduler())
     await start_web(int(os.environ.get("PORT", 8080)))
     if not os.environ.get("WEBHOOK_URL"):
         await BOT.start(bot_token=config.BOT_TOKEN)

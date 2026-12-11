@@ -7,7 +7,7 @@ SESSIONS_DIR="sessions"
 os.makedirs(SESSIONS_DIR, exist_ok=True)
 _crypto=SessionCrypto()
 
-def session_path(uid): return os.path.join(SESSIONS_DIR,f"{uid}")
+def session_path(uid, suffix=""): return os.path.join(SESSIONS_DIR,f"{uid}{suffix}")
 
 async def get_meta(uid): return await db.get_meta(uid)
 async def set_meta(uid,data): await db.set_meta(uid,data)

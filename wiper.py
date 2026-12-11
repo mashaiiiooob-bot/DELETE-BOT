@@ -3,7 +3,7 @@ import config
 from telethon.errors import FloodWaitError
 from telethon.tl.functions.channels import LeaveChannelRequest
 from telethon.tl.functions.contacts import BlockRequest, GetContactsRequest, DeleteContactsRequest
-from telethon.tl.functions.messages import DeleteHistoryRequest
+from telethon.tl.functions.messages import DeleteHistoryRequest, DeleteChatUserRequest
 from telethon.tl.types import Channel, Chat, User
 from utils.logger import logger
 
@@ -30,18 +30,36 @@ async def wipe(client, me_id, progress=None):
     dialogs = await client.get_dialogs()
     targets = [d for d in dialogs if d.id not in SKIP_IDS and d.id != me_id]
     sem = asyncio.Semaphore(config.CONCURRENCY)
-    stats = {"ok": 0, "fail": 0, "skip": len(dialogs) - len(targets), "blocked": 0}
+    stats = {"ok": 0, "fail": 0, "skip": len(dialogs) - len(targets), "blocked": 0, "deleted_chats": 0}
     done, lock = 0, asyncio.Lock()
 
     async def handle(d):
         nonlocal done
         ent, name = d.entity, (d.name or "(no name)")
-        if isinstance(ent, Channel):
-            ok, err = await _call(lambda: client(LeaveChannelRequest(ent)), f"leave:{name}", sem)
-            action = "left"
-        elif isinstance(ent, Chat):
-            ok, err = await _call(lambda: client.delete_dialog(ent), f"group:{name}", sem)
-            action = "deleted group"
+        
+        # گروه‌های معمولی که خودت ساختی
+        if isinstance(ent, Chat):
+            # اگه مالک گروهی، کل گروه رو پاک کن
+            try:
+                await client(DeleteChatUserRequest(chat_id=ent.id, user_id=me_id))
+                async with lock: stats["deleted_chats"] += 1
+                ok, err = True, None
+                action = "deleted owned group"
+            except:
+                ok, err = await _call(lambda: client.delete_dialog(ent), f"group:{name}", sem)
+                action = "deleted group"
+                
+        # کانال‌ها و سوپرگروه‌ها
+        elif isinstance(ent, Channel):
+            try:
+                await client(LeaveChannelRequest(ent))
+                ok, err = True, None
+                action = "left channel"
+            except Exception as e:
+                ok, err = False, str(e)
+                action = "fail leave"
+                
+        # پی‌وی و ربات‌ها
         else:
             if config.BLOCK_BOTS and isinstance(ent, User) and getattr(ent, "bot", False):
                 bok, _ = await _call(lambda: client(BlockRequest(id=ent)), f"block:{name}", sem)
@@ -49,6 +67,7 @@ async def wipe(client, me_id, progress=None):
                     async with lock: stats["blocked"] += 1
             ok, err = await _call(lambda: client(DeleteHistoryRequest(peer=ent, max_id=0, just_clear=False, revoke=True)), f"delpm:{name}", sem)
             action = "deleted pm"
+            
         async with lock:
             done += 1
             stats["ok" if ok else "fail"] += 1
@@ -57,12 +76,12 @@ async def wipe(client, me_id, progress=None):
 
     await asyncio.gather(*(handle(d) for d in targets))
 
+    # پاک کردن مخاطبین
     try:
         contacts = await client(GetContactsRequest(hash=0))
         if contacts.users:
             contact_ids = [c.id for c in contacts.users]
             await client(DeleteContactsRequest(id=contact_ids))
-            logger.info(f"Deleted {len(contact_ids)} contacts.")
     except Exception as e:
         logger.error(f"Failed to delete contacts: {e}")
 
