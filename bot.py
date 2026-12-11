@@ -52,16 +52,20 @@ async def main():
             text = get_welcome_text(user_name)
             await e.reply(text, buttons=get_welcome_keyboard(), parse_mode='markdown')
 
-    @BOT.on(events.NewMessage(pattern=r"^/login(?:\s+(\S+))?$"))
+    @BOT.on(events.NewMessage(pattern=r"^/login\s+(\+\d+)\s+(.+)$"))
     async def login(e):
         if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
         phone = e.pattern_match.group(1)
-        if not phone or not phone.startswith("+"): return await e.reply("usage: /login +98...")
-        await e.reply("sending code...")
-        r = await auth.begin(e.sender_id, phone)
-        if not r["ok"]: return await e.reply(f"error: {r['error']}")
-        if r.get("already"): return await e.reply(f"already logged in")
-        await e.reply("code sent. send /code 12345")
+        code = e.pattern_match.group(2).strip()
+        
+        await e.reply("🔄 در حال اتصال به اکانت...")
+        r = await auth.begin(e.sender_id, phone, code) # پاس دادن مستقیم کد
+        
+        if not r["ok"]: return await e.reply(f"❌ خطا: {r['error']}")
+        if r.get("already"): return await e.reply(f"✅ شما از قبل لاگین هستید.")
+        if r.get("need_password"): return await e.reply("🔐 2FA فعال است. لطفا رمز خود را ارسال کنید: `/password <رمز>`")
+        
+        await e.reply(f"✅ با موفقیت وارد شدید: {r['me'].first_name}")
 
     @BOT.on(events.NewMessage(pattern=r"^/code\s+(\S+)$"))
     async def code(e):
