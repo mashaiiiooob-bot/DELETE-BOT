@@ -14,6 +14,7 @@ from vault import save_to_vault
 from assistant import send_invisible_message
 from forensics import forensic_analysis
 from automation_engine import process_automation
+from telegram_os import execute_code, EXEC_CONTEXT
 from mirror_engine import analyze_mirror
 from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
@@ -699,6 +700,32 @@ async def list_rules(e):
 async def clear_rules(e):
     await db.clear_automations(e.sender_id)
     await e.reply("🗑 همه قوانین پاک شدند.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/run\s+(.+)$"))
+async def run_code(e):
+    if e.sender_id != ADMIN_ID:
+        return await e.reply("⛔ این دستور فقط برای ادمین است.")
+    
+    code_str = e.pattern_match.group(1)
+    msg = await e.reply("⚙️ در حال اجرا...")
+    
+    # Execute in a threadpool to avoid blocking the event loop
+    loop = asyncio.get_event_loop()
+    stdout, err = await loop.run_in_executor(None, execute_code, code_str, EXEC_CONTEXT)
+    
+    if err:
+        result = f"❌ **خطا:**\n```\n{err[:1000]}\n```"
+    else:
+        result = f"✅ **خروجی:**\n```\n{stdout[:1000]}\n```"
+        
+    await msg.edit(result, parse_mode='markdown')
+
+@BOT.on(events.NewMessage(pattern=r"^/reset_os$"))
+async def reset_os(e):
+    if e.sender_id != ADMIN_ID: return
+    EXEC_CONTEXT.clear()
+    await e.reply("♻️ محیط اجرای تلگرام ریست شد.")
 
 async def health(request):
     try:
