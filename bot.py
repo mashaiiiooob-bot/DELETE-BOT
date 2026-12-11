@@ -43,6 +43,7 @@ from network_handler import network_handler, create_network_link, NETWORK_TOKENS
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
 from utils.logger import logger
+from ui_dashboard import get_dashboard_keyboard, get_dashboard_text
 from log_setup import setup_file_logging
 setup_file_logging()
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
