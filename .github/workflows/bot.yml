@@ -18,12 +18,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - name: restore sessions
+      - name: restore data
         uses: actions/cache@v4
         with:
-          path: sessions
-          key: sessions-${{ github.run_id }}
-          restore-keys: sessions-
+          path: |
+            sessions
+            bot.db
+          key: data-${{ github.run_id }}
+          restore-keys: data-
       - run: pip install -r requirements.txt
       - name: write config
         run: |
@@ -44,4 +46,4 @@ jobs:
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
-        run: timeout 19800 python bot.py
+        run: python bot.py
