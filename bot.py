@@ -16,6 +16,7 @@ from ui_settings import get_settings_keyboard, get_settings_text
 from cockpit_data import get_cockpit_data, build_bar_chart, build_heatmap
 from welcome_ui import get_welcome_text, get_welcome_keyboard, get_tour_step_1, get_tour_step_2, get_about_text
 from live_dashboard import register_live_dashboard
+from tg_storage import download_session, upload_session
 
 ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))
 PENDING = {}
@@ -175,7 +176,21 @@ async def main():
     asyncio.create_task(queue_manager.queue.start())
     await start_web(int(os.environ.get("PORT", 8080)))
     
-    await BOT.start(bot_token=config.BOT_TOKEN)
+    # Start background task to sync sessions
+    async def sync_sessions():
+        while True:
+            await asyncio.sleep(60) # Sync every minute
+            if channel_id != 0:
+                try:
+                    await BOT.disconnect()
+                    await upload_session(BOT, channel_id, "bot_session.session", "bot_session.session")
+                    await upload_session(BOT, channel_id, "bot.db", "bot.db")
+                    await BOT.connect()
+                except Exception as e:
+                    logger.error(f"Sync error: {e}")
+
+    asyncio.create_task(sync_sessions())
+    
     logger.info("[+] bot running")
     await BOT.run_until_disconnected()
 
