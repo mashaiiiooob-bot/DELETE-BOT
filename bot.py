@@ -5,6 +5,7 @@ from telethon import TelegramClient, events, Button
 import config, wiper, auth, session_store, db
 from backup import create_backup
 from auto_backup_task import backup_loop
+from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 from utils.logger import logger
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
@@ -333,6 +334,47 @@ async def panic_button(e):
     await auth.logout(e.sender_id)
     await e.edit("🚨 **قفل اضطراری فعال شد!**\n\nسشن شما پاک شد و ربات دیگر دسترسی به اکانت شما ندارد.", buttons=None)
 
+
+@BOT.on(events.NewMessage(func=lambda e: e.is_private and e.text and not e.text.startswith('/')))
+async def unknown_text(e):
+    if await is_rate_limited(e.sender_id): return
+    
+    # اگر کاربر لاگین نکرده باشد
+    meta = await session_store.get_meta(e.sender_id)
+    if not meta:
+        return await e.reply("👋 سلام! برای استفاده از ربات ابتدا باید وارد شوید.\n\nدستور: `/login <phone>`")
+    
+    # اگر لاگین کرده، راهنمایی می‌کنیم
+    await e.reply("🤖 من یک ربات هستم. لطفاً از دستورات یا دکمه‌های زیر استفاده کنید:\n\n/start — منوی اصلی\n/help — راهنما")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/help$"))
+async def help_cmd(e):
+    help_text = """
+🤖 **راهنمای ربات**
+
+🔹 **دستورات پایه:**
+▪️ `/start` — منوی اصلی
+▪️ `/login <phone>` — لاگین به تلگرام
+▪️ `/code <code>` — وارد کردن کد تایید
+▪️ `/password <pass>` — وارد کردن رمز دو مرحله‌ای
+▪️ `/logout` — خروج از اکانت
+
+🔹 **دستورات مدیریت:**
+▪️ `/inventory` — نمایش لیست چت‌ها
+▪️ `/export` — دریافت فایل JSON از لیست چت‌ها
+▪️ `/backup` — دریافت فایل بکاپ دیتابیس
+▪️ `/wipe` — پاکسازی کل اکانت
+▪️ `/smart_wipe <word>` — پاکسازی هوشمند
+▪️ `/panic` — قفل اضطراری و پاک کردن سشن
+
+🔹 **قابلیت‌ها:**
+✅ پاکسازی خودکار ربات‌ها
+✅ پاکسازی مخاطبین
+✅ رمزنگاری سشن‌ها (AES)
+    """
+    await e.reply(help_text, buttons=get_back_menu())
+
 async def health(request):
     try:
         # Check DB connection
@@ -362,11 +404,27 @@ async def start_web(port):
     await web.TCPSite(runner, "0.0.0.0", port).start()
     logger.info(f"✅ Healthcheck & Web server on port {port}")
 
+
+async def daily_report_task():
+    while True:
+        try:
+            await asyncio.sleep(86400) # هر ۲۴ ساعت
+            if ADMIN_ID:
+                stats = await db.get_stats()
+                report = f"📊 **گزارش روزانه**\n\n👥 کاربران: {stats['users']}\n🧹 کل پاکسازی‌ها: {stats['wipes']}"
+                await BOT.send_message(ADMIN_ID, report)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            pass
+
 async def main():
     await db.init_db()
     asyncio.create_task(queue_manager.queue.start())
     asyncio.create_task(run_scheduler())
 asyncio.create_task(backup_loop())
+    asyncio.create_task(daily_report_task())
+asyncio.create_task(cleanup_loop())
     await start_web(int(os.environ.get("PORT", 8080)))
     if not os.environ.get("WEBHOOK_URL"):
         await BOT.start(bot_token=config.BOT_TOKEN)
