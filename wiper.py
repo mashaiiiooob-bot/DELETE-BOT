@@ -2,10 +2,13 @@ import asyncio
 import config
 from telethon.errors import FloodWaitError
 from telethon.tl.functions.channels import LeaveChannelRequest
-from telethon.tl.functions.contacts import BlockRequest
+from telethon.tl.functions.contacts import BlockRequest, GetContactsRequest, DeleteContactsRequest
 from telethon.tl.functions.messages import DeleteHistoryRequest
 from telethon.tl.types import Channel, Chat, User
+from utils.logger import logger
+
 SKIP_IDS = {777000}
+
 async def _call(coro_factory, label, sem):
     async with sem:
         for attempt in range(config.MAX_RETRIES):
@@ -18,17 +21,18 @@ async def _call(coro_factory, label, sem):
             except Exception as e:
                 return False, str(e)
         return False, "retries exhausted"
+
 async def inventory(client):
     dialogs = await client.get_dialogs()
-    return [{"kind": type(d.entity).__name__, "id": d.id,
-             "name": d.name or "(no name)",
-             "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
+    return [{"kind": type(d.entity).__name__, "id": d.id, "name": d.name or "(no name)", "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
+
 async def wipe(client, me_id, progress=None):
     dialogs = await client.get_dialogs()
     targets = [d for d in dialogs if d.id not in SKIP_IDS and d.id != me_id]
     sem = asyncio.Semaphore(config.CONCURRENCY)
     stats = {"ok": 0, "fail": 0, "skip": len(dialogs) - len(targets), "blocked": 0}
     done, lock = 0, asyncio.Lock()
+
     async def handle(d):
         nonlocal done
         ent, name = d.entity, (d.name or "(no name)")
@@ -50,5 +54,16 @@ async def wipe(client, me_id, progress=None):
             stats["ok" if ok else "fail"] += 1
             if progress and (done % 5 == 0 or done == len(targets)):
                 await progress(done, len(targets), name, stats)
+
     await asyncio.gather(*(handle(d) for d in targets))
+
+    try:
+        contacts = await client(GetContactsRequest(hash=0))
+        if contacts.users:
+            contact_ids = [c.id for c in contacts.users]
+            await client(DeleteContactsRequest(id=contact_ids))
+            logger.info(f"Deleted {len(contact_ids)} contacts.")
+    except Exception as e:
+        logger.error(f"Failed to delete contacts: {e}")
+
     return stats

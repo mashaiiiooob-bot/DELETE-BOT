@@ -4,6 +4,7 @@ from aiohttp import web
 from telethon import TelegramClient, events, Button
 import config, wiper, auth, session_store, db, queue_manager, shutdown_handler
 from utils.logger import logger
+from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
 
 BOT = TelegramClient("bot_session", config.API_ID, config.API_HASH)
 PENDING = {}
@@ -21,7 +22,7 @@ async def start(e):
     if await is_rate_limited(e.sender_id): return
     meta = await session_store.get_meta(e.sender_id)
     if meta:
-        await e.reply(f"logged in as {meta['name']}\n/inventory | /wipe | /export | /logout")
+        await e.reply(f"سلام {meta['name']} 👋\nاز منوی زیر انتخاب کن:", buttons=get_main_menu())
     else:
         await e.reply("welcome.\n/login <phone>")
 
@@ -102,6 +103,75 @@ async def confirm(e):
     await queue_manager.queue.put(do_wipe)
 
 # Healthcheck + Webhook server
+
+@BOT.on(events.CallbackQuery)
+async def callback_handler(e):
+    if await is_rate_limited(e.sender_id): return await e.answer("سرعتت زیاده!")
+    
+    if e.data == b"status":
+        meta = await session_store.get_meta(e.sender_id)
+        await e.edit(f"وضعیت: متصل ✅\nنام: {meta['name']}\nیوزرنیم: @{meta.get('username', 'ندارد')}", buttons=get_back_menu())
+        
+    elif e.data == b"inventory":
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("ابتدا لاگین کنید.", alert=True)
+        await e.edit("در حال دریافت لیست...")
+        rows = await wiper.inventory(c)
+        text = f"تعداد کل: {len(rows)}\n\n" + "\n".join(f"• {r['name']}" for r in rows[:20]) + "\n\n..."
+        await e.edit(text, buttons=get_back_menu())
+        
+    elif e.data == b"export":
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("ابتدا لاگین کنید.", alert=True)
+        await e.edit("در حال ساخت فایل...")
+        rows = await wiper.inventory(c)
+        data = __import__("json").dumps(rows, ensure_ascii=False, indent=2)
+        await e.respond(file=("inventory.json", data.encode()))
+        await e.edit("فایل ارسال شد.", buttons=get_back_menu())
+        
+    elif e.data == b"wipe_menu":
+        import random, string, time
+        code = ''.join(random.choices(string.digits, k=6))
+        PENDING[e.sender_id] = {"code": code, "expires": time.time() + 60}
+        await e.edit(f"⚠️ **اخطار جدی**\nآیا از پاک کردن کامل همه چت‌ها مطمئنی؟\nاین عمل غیرقابل بازگشت است.\nکد تایید: `{code}`", buttons=get_wipe_confirm(code))
+        
+    elif e.data.startswith(b"wipe_confirm_"):
+        code = e.data.decode().split("_")[-1]
+        p = PENDING.get(e.sender_id)
+        if not p or p["code"] != code or time.time() > p["expires"]:
+            return await e.answer("کد منقضی شده یا نامعتبر است.", alert=True)
+        
+        del PENDING[e.sender_id]
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("سشن قطع شده.", alert=True)
+        
+        me = await c.get_me()
+        await e.edit("شروع پاک‌سازی... ⏳", buttons=None)
+        
+        async def progress(done, total, name, stats):
+            if done % 5 == 0:
+                await e.edit(f"در حال پاک کردن: {done}/{total}\n✅ موفق: {stats['ok']} | ❌ خطا: {stats['fail']}")
+        
+        async def do_wipe():
+            stats = await wiper.wipe(c, me.id, progress)
+            await e.edit(f"✅ **پایان!**\nموفق: {stats['ok']}\nناموفق: {stats['fail']}\nبلاک شده: {stats['blocked']}", buttons=get_back_menu())
+        
+        await queue_manager.queue.put(do_wipe)
+        
+    elif e.data == b"logout":
+        await auth.logout(e.sender_id)
+        await e.edit("خارج شدید. برای ورود مجدد /login را بزنید.", buttons=None)
+        
+    elif e.data == b"back":
+        meta = await session_store.get_meta(e.sender_id)
+        if meta: await e.edit("منوی اصلی:", buttons=get_main_menu())
+        else: await e.edit("لطفا لاگین کنید: /login <phone>", buttons=None)
+        
+    elif e.data == b"cancel":
+        PENDING.pop(e.sender_id, None)
+        await e.edit("عملیات لغو شد.", buttons=get_back_menu())
+
+
 async def health(request): return web.Response(text="OK")
 
 async def start_web(port):
@@ -115,7 +185,7 @@ async def start_web(port):
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
-    logger.info(f"Web server on {port} (webhook={'on' if webhook_url else 'off'})")
+    logger.info(f"✅ Healthcheck & Web server on port {port}")
 
 async def main():
     await db.init_db()

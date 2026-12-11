@@ -1,0 +1,18 @@
+from telethon import Button
+
+def get_main_menu():
+    return [
+        [Button.inline("👤 وضعیت پروفایل", b"status")],
+        [Button.inline("📋 لیست چت‌ها", b"inventory"), Button.inline("📥 خروجی گرفتن", b"export")],
+        [Button.inline("⚠️ پاک‌سازی کل اکانت", b"wipe_menu")],
+        [Button.inline("🚪 خروج از اکانت", b"logout")]
+    ]
+
+def get_wipe_confirm(code):
+    return [
+        [Button.inline(f"✅ تایید کد {code}", f"wipe_confirm_{code}".encode())],
+        [Button.inline("❌ انصراف", b"cancel")]
+    ]
+
+def get_back_menu():
+    return [[Button.inline("🔙 بازگشت", b"back")]]
