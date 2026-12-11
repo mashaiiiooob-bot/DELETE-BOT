@@ -26,7 +26,8 @@ from reverse_proxy import register_routes
 from chain_storage import append_to_blockchain
 from distributed_storage import store_distributed
 from binary_store import store_binary
-from telethon_hook import TelethonHook, load_binary, load_distributed, verify_user_chain
+from telethon_hook import TelethonHook
+from raw_client import RawMTProtoClient, load_binary, load_distributed, verify_user_chain
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -1082,6 +1083,31 @@ async def msg_id_cmd(e):
     from raw_crypto import RawCrypto
     msg_id = RawCrypto.generate_msg_id()
     await e.reply(f"🆔 Custom msg_id: `{msg_id}`")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/raw_connect$"))
+async def raw_connect_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    
+    try:
+        client = RawMTProtoClient(dc_id=2)
+        await client.connect()
+        await e.reply("✅ به دیتاسنتر تلگرام (DC2) وصل شد.")
+        
+        # Send a simple ping
+        await client.send_raw(b"\xef")
+        resp = await client.recv_raw(1024)
+        await e.reply(f"📨 پاسخ خام از سرور:\n```\n{resp.hex()}\n```")
+        
+        await client.disconnect()
+    except Exception as err:
+        await e.reply(f"❌ خطا در اتصال: {err}")
+
+@BOT.on(events.NewMessage(pattern=r"^/raw_msgid$"))
+async def raw_msgid_cmd(e):
+    from raw_crypto import RawCrypto
+    msg_id = RawCrypto.generate_msg_id()
+    await e.reply(f"🆔 Custom msg_id: `{msg_id}`\n\n(این عدد جایگزین msg_id پیش‌فرض Telethon می‌شود.)")
 
 async def health(request):
     try:
