@@ -5,10 +5,6 @@ on:
     - cron: "0 */5 * * *"
   push:
     branches: [main]
-
-permissions:
-  actions: write
-  contents: read
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -28,14 +24,14 @@ jobs:
         run: |
           cat > config.py <<'PY'
           import os
-          def _get(k,d=""): return os.environ.get(k,d)
-          API_ID    = int(_get("API_ID","0"))
-          API_HASH  = _get("API_HASH","")
-          BOT_TOKEN = _get("BOT_TOKEN","")
-          CONCURRENCY = int(_get("CONCURRENCY","4"))
-          BASE_DELAY  = float(_get("BASE_DELAY","0.1"))
-          BLOCK_BOTS  = _get("BLOCK_BOTS","true").lower()=="true"
-          MAX_RETRIES = int(_get("MAX_RETRIES","6"))
+          def _get(k, d=""): return os.environ.get(k, d)
+          API_ID    = int(_get("API_ID", "0"))
+          API_HASH  = _get("API_HASH", "")
+          BOT_TOKEN = _get("BOT_TOKEN", "")
+          CONCURRENCY = int(_get("CONCURRENCY", "4"))
+          BASE_DELAY  = float(_get("BASE_DELAY", "0.1"))
+          BLOCK_BOTS  = _get("BLOCK_BOTS", "true").lower() == "true"
+          MAX_RETRIES = int(_get("MAX_RETRIES", "6"))
           PY
       - name: run bot
         env:
