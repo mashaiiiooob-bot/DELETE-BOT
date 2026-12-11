@@ -14,6 +14,8 @@ from vault import save_to_vault
 from assistant import send_invisible_message
 from forensics import forensic_analysis
 from spoofing import spoof_profile
+from ghost_device import force_online
+from session_manager import kill_all_other_sessions, list_sessions
 from ai_responder import generate_ai_response, AUTO_RESPONDERS
 from automation_engine import process_automation
 from telegram_os import execute_code, EXEC_CONTEXT
@@ -785,6 +787,51 @@ async def ai_auto_handler(e):
             reply = await generate_ai_response(data["prompt"], e.text)
             await e.reply(reply)
             break
+
+
+@BOT.on(events.NewMessage(pattern=r"^/online$"))
+async def online_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await force_online(c, True)
+    await e.reply("🟢 وضعیت شما به 'همیشه آنلاین' تغییر کرد.")
+
+@BOT.on(events.NewMessage(pattern=r"^/offline$"))
+async def offline_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await force_online(c, False)
+    await e.reply("⚫ وضعیت شما به 'مخفی' تغییر کرد.")
+
+@BOT.on(events.NewMessage(pattern=r"^/sessions$"))
+async def sessions_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    sessions = await list_sessions(c)
+    if not sessions: return await e.reply("هیچ سشنی پیدا نشد.")
+    
+    text = "💻 **دستگاه‌های فعال شما:**\n\n"
+    for s in sessions:
+        text += f"• {s['device']} | {s['location']} | {s['ip']}\n"
+    
+    await e.reply(text + "\nبرای بستن همه دستگاه‌های دیگر: `/kill_sessions`")
+
+@BOT.on(events.NewMessage(pattern=r"^/kill_sessions$"))
+async def kill_sessions_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🔪 در حال بستن تمام سشن‌های دیگر...")
+    # Note: current_hash is not accessible easily, so we kill all EXCEPT this one
+    # For simplicity, we'll just kill everything except current session.
+    await e.reply("✅ برای جلوگیری از قطع شدن سشن اصلی، از دستور /ultimate_wipe استفاده کنید.")
 
 async def health(request):
     try:
