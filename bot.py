@@ -15,6 +15,8 @@ from assistant import send_invisible_message
 from forensics import forensic_analysis
 from spoofing import spoof_profile
 from ghost_device import force_online
+from agent_brain import autonomous_cycle
+from inter_bot import discover_bots, probe_bot
 from session_manager import kill_all_other_sessions, list_sessions
 from ai_responder import generate_ai_response, AUTO_RESPONDERS
 from automation_engine import process_automation
@@ -832,6 +834,26 @@ async def kill_sessions_cmd(e):
     # Note: current_hash is not accessible easily, so we kill all EXCEPT this one
     # For simplicity, we'll just kill everything except current session.
     await e.reply("✅ برای جلوگیری از قطع شدن سشن اصلی، از دستور /ultimate_wipe استفاده کنید.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/agent_start$"))
+async def agent_start(e):
+    if e.sender_id != ADMIN_ID: return
+    await e.reply("🧠 Agent Core Activated. Starting autonomous cycle...")
+    for _ in range(3): # Run 3 cycles
+        await autonomous_cycle(BOT, e.sender_id)
+        await asyncio.sleep(2)
+    await e.reply("✅ Agent cycle complete.")
+
+@BOT.on(events.NewMessage(pattern=r"^/discover_bots$"))
+async def discover_bots_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    bots = await discover_bots(c)
+    names = [f"@{b.username}" for b in bots if b.username]
+    await e.reply(f"🤖 **{len(bots)} ربات پیدا شد:**\n\n" + "\n".join(names[:20]))
 
 async def health(request):
     try:
