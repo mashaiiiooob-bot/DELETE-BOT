@@ -8,6 +8,8 @@ from auto_backup_task import backup_loop
 from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 from utils.logger import logger
+from log_setup import setup_file_logging
+setup_file_logging()
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
 
 ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))
@@ -37,6 +39,7 @@ async def is_rate_limited(uid):
 
 @BOT.on(events.NewMessage(pattern=r"^/start$"))
 async def start(e):
+    if not await traffic.check_limit(): return await e.reply('Daily limit reached.')
     if await is_rate_limited(e.sender_id): return
     meta = await session_store.get_meta(e.sender_id)
     if meta:
@@ -51,7 +54,7 @@ async def login(e):
     if not phone or not phone.startswith("+"): return await e.reply("usage: /login +98...")
     await e.reply("sending code...")
     r = await auth.begin(e.sender_id, phone)
-    if not r["ok"]: return await e.reply(f"error: {r['error']}")
+    if not r["ok"]: return await e.reply(f"❌ خطا: {r['error']}")
     if r.get("already"): return await e.reply(f"already logged in")
     await e.reply("code sent. send /code 12345")
 
@@ -59,7 +62,7 @@ async def login(e):
 async def code(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     r = await auth.submit_code(e.sender_id, e.pattern_match.group(1))
-    if not r["ok"]: return await e.reply(f"error: {r['error']}")
+    if not r["ok"]: return await e.reply(f"❌ خطا: {r['error']}")
     if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
@@ -75,7 +78,7 @@ async def code(e):
 async def password(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     r = await auth.submit_password(e.sender_id, e.pattern_match.group(1))
-    if not r["ok"]: return await e.reply(f"error: {r['error']}")
+    if not r["ok"]: return await e.reply(f"❌ خطا: {r['error']}")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
     
@@ -95,7 +98,7 @@ async def logout(e):
 async def inventory(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("not logged in")
+    if not c: return await e.reply("🔒 شما وارد نشده‌اید. لطفا /login کنید.")
     rows = await wiper.inventory(c)
     text = f"total: {len(rows)}\n\n" + "\n".join(f"{r['kind']:10} | {r['id']:<14} | {r['name']}" for r in rows)
     for i in range(0, len(text), 4000): await e.reply(text[i:i+4000])
@@ -104,7 +107,7 @@ async def inventory(e):
 async def export_data(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("not logged in")
+    if not c: return await e.reply("🔒 شما وارد نشده‌اید. لطفا /login کنید.")
     rows = await wiper.inventory(c)
     data = json.dumps(rows, ensure_ascii=False, indent=2)
     await e.reply(file=("inventory.json", data.encode()))
@@ -121,7 +124,7 @@ async def wipe_cmd(e):
         return await e.reply(f"⏳ شما به تازگی از این قابلیت استفاده کرده‌اید. لطفاً {remain} دقیقه دیگر تلاش کنید.")
         
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("not logged in")
+    if not c: return await e.reply("🔒 شما وارد نشده‌اید. لطفا /login کنید.")
     code = ''.join(random.choices(string.digits, k=6))
     PENDING[e.sender_id] = {"code": code, "expires": time.time() + 60}
     await e.reply(f"WARNING: Irreversible wipe.\nTo confirm, send `/confirm {code}` within 60 seconds.")
@@ -135,7 +138,7 @@ async def confirm(e):
         return await e.reply("Invalid or expired code.")
     del PENDING[e.sender_id]
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("session lost")
+    if not c: return await e.reply("⚠️ سشن شما قطع شده. لطفا دوباره /login کنید.")
     me = await c.get_me()
     msg = await e.reply("starting wipe...")
     async def progress(done, total, name, stats):
@@ -220,10 +223,26 @@ async def callback_handler(e):
         
     elif e.data == b"live_stats":
         import psutil
-        # دریافت اطلاعات سیستم
+        import shutil
         cpu = psutil.cpu_percent()
         ram = psutil.virtual_memory().percent
-        await e.edit(f"📊 **مانیتورینگ سرور**\n\n💻 CPU: {cpu}%\n🧠 RAM: {ram}%\n⏱ Uptime: Online", buttons=get_back_menu())
+        disk = shutil.disk_usage("/")
+        disk_percent = (disk.used / disk.total) * 100
+        
+        stats = await db.get_stats()
+        
+        text = f"""📊 **وضعیت سرور**
+        
+💻 CPU: {cpu}%
+🧠 RAM: {ram}%
+💾 Disk: {disk_percent:.1f}%
+        
+👥 کاربران: {stats['users']}
+🧹 کل پاکسازی‌ها: {stats['wipes']}
+        
+⏱ وضعیت: آنلاین
+        """
+        await e.edit(text, buttons=get_back_menu())
         
     elif e.data == b"back":
         meta = await session_store.get_meta(e.sender_id)
@@ -266,7 +285,7 @@ async def admin_broadcast(e):
 async def manual_backup(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("not logged in")
+    if not c: return await e.reply("🔒 شما وارد نشده‌اید. لطفا /login کنید.")
     
     await e.reply("در حال ساخت بکاپ از دیتابیس...")
     path = await create_backup()
@@ -295,7 +314,7 @@ async def smart_wipe(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
     keyword = e.pattern_match.group(1)
     c = await auth.get_client(e.sender_id)
-    if not c: return await e.reply("not logged in")
+    if not c: return await e.reply("🔒 شما وارد نشده‌اید. لطفا /login کنید.")
     
     await e.reply(f"🔍 در حال جستجو برای چت‌های شامل کلمه «{keyword}»...")
     rows = await wiper.inventory(c)

@@ -8,3 +8,6 @@ sessions/
 inventory_backup.json
 bot.db
 *.db
+bot_error.log
+inventory_cache.json
+sessions_backup_*.zip
