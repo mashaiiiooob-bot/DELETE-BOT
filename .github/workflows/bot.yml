@@ -46,5 +46,7 @@ jobs:
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           STORAGE_CHANNEL_ID: ${{ secrets.STORAGE_CHANNEL_ID }}
         run: python bot.py

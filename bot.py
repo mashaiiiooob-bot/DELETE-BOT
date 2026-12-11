@@ -16,6 +16,7 @@ from ui_settings import get_settings_keyboard, get_settings_text
 from cockpit_data import get_cockpit_data, build_bar_chart, build_heatmap
 from welcome_ui import get_welcome_text, get_welcome_keyboard, get_tour_step_1, get_tour_step_2, get_about_text
 from live_dashboard import register_live_dashboard
+from gist_storage import upload_to_gist, download_from_gist, sync_loop
 from tg_storage import download_session, upload_session
 
 ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))
@@ -190,6 +191,8 @@ async def main():
                     logger.error(f"Sync error: {e}")
 
     asyncio.create_task(sync_sessions())
+    
+    asyncio.create_task(sync_loop())
     
     logger.info("[+] bot running")
     await BOT.run_until_disconnected()
