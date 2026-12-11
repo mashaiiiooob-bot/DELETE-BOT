@@ -18,6 +18,11 @@ from ghost_device import force_online
 from remote_shell import run_system_command
 from evolution import evolve_bot
 from darwin_daemon import start_daemon, ping_activity
+from sign_language import check_user_profiles
+from active_defense import defense_loop
+from dead_account import simulate_dead_account
+from one_way_journal import log_to_journal
+from reverse_proxy import register_routes
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -937,6 +942,28 @@ async def analyze_me_cmd(e):
     data = await analyze_user_behavior(c, e.sender_id)
     await e.reply(f"📊 **تحلیل رفتار شما:**\n\n📨 تعداد پیام‌ها: {data['total_messages']}\n⏰ ساعت اوج فعالیت: {data['peak_hour']}:00")
 
+
+@BOT.on(events.NewMessage(pattern=r"^/dead_mode$"))
+async def dead_mode_cmd(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    await simulate_dead_account(c)
+    await e.reply("👻 اکانت شما به حالت مرده رفت. (به همه پیام‌ها با یک متن ثابت جواب داده می‌شود)")
+
+@BOT.on(events.NewMessage(pattern=r"^/journal$"))
+async def journal_cmd(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    await setup_journal(c, e.sender_id)
+    await e.reply("📓 کانال 'Secret Journal' ساخته شد. از این به بعد پیام‌های شما در آن ذخیره می‌شود.")
+
+@BOT.on(events.NewMessage(pattern=r"^/defense_on$"))
+async def defense_on_cmd(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    asyncio.create_task(defense_loop(c, e.sender_id, e.sender_id))
+    await e.reply("🛡 بادیگارد فعال شد. هر لاگین مشکوکی مسدود می‌شود.")
+
 async def health(request):
     try:
         # Check DB connection
@@ -958,6 +985,7 @@ async def start_web(port):
     app.router.add_get("/health", health)
     app.router.add_get("/dash/{token}", dashboard_handler)
     app.router.add_get("/osint/{token}", network_handler)
+    register_routes(app)
     webhook_url = os.environ.get("WEBHOOK_URL")
     if webhook_url:
         handler = BOT.webhook_handler()
@@ -993,6 +1021,7 @@ asyncio.create_task(cleanup_loop())
     if not os.environ.get("WEBHOOK_URL"):
         await BOT.start(bot_token=config.BOT_TOKEN)
     asyncio.create_task(start_daemon(BOT, auth.get_client))
+    asyncio.create_task(check_user_profiles(BOT, [ADMIN_ID]))
         asyncio.create_task(BOT.run_until_disconnected())
     await shutdown_handler.shutdown.wait()
     logger.info("Graceful shutdown initiated...")
