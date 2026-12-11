@@ -6,3 +6,5 @@ __pycache__/
 *.pyc
 sessions/
 inventory_backup.json
+bot.db
+*.db

@@ -1,71 +1,66 @@
-import asyncio
 from telethon import TelegramClient
-from telethon.errors import (SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError)
-import config
-import session_store as store
-STATE = {}
-def get(uid): return STATE.get(uid)
-def clear(uid): STATE.pop(uid, None)
+from telethon.errors import (SessionPasswordNeededError, PhoneCodeInvalidError,
+                              PhoneCodeExpiredError, FloodWaitError, AuthKeyUnregisteredError)
+import config, session_store as store
+
 async def begin(uid, phone):
-    sp = store.session_path(uid)
-    client = TelegramClient(sp, config.API_ID, config.API_HASH)
-    await client.connect()
-    if await client.is_user_authorized():
-        me = await client.get_me()
-        store.set_meta(uid, {"id": me.id, "phone": phone, "username": me.username, "name": me.first_name})
-        STATE[uid] = {"client": client, "stage": "done"}
-        return {"ok": True, "already": True, "me": me}
-    try:
-        await client.send_code_request(phone)
+    sp=store.session_path(uid); store.decrypt_session(uid)
+    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    if await c.is_user_authorized():
+        me=await c.get_me()
+        await store.set_meta(uid,{"id":me.id,"phone":phone,"username":me.username,"name":me.first_name})
+        await store.del_state(uid); store.encrypt_session(uid)
+        return {"ok":True,"already":True,"me":me}
+    try: await c.send_code_request(phone)
     except FloodWaitError as e:
-        await client.disconnect()
-        return {"ok": False, "error": f"floodwait {e.seconds}s"}
-    STATE[uid] = {"client": client, "phone": phone, "stage": "code"}
-    return {"ok": True, "already": False}
+        await c.disconnect(); return {"ok":False,"error":f"floodwait {e.seconds}s"}
+    await store.set_state(uid,phone,"code"); await c.disconnect()
+    return {"ok":True,"already":False}
+
 async def submit_code(uid, code):
-    st = STATE.get(uid)
-    if not st or st["stage"] != "code": return {"ok": False, "error": "no pending login"}
-    client = st["client"]
-    try:
-        await client.sign_in(st["phone"], code)
+    st=await store.get_state(uid)
+    if not st or st["stage"]!="code": return {"ok":False,"error":"no pending login"}
+    sp=store.session_path(uid); store.decrypt_session(uid)
+    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    try: await c.sign_in(st["phone"],code)
     except SessionPasswordNeededError:
-        st["stage"] = "password"; return {"ok": True, "need_password": True}
-    except PhoneCodeInvalidError: return {"ok": False, "error": "invalid code"}
-    except PhoneCodeExpiredError: return {"ok": False, "error": "code expired, /login again"}
-    except FloodWaitError as e: return {"ok": False, "error": f"floodwait {e.seconds}s"}
-    me = await client.get_me()
-    store.set_meta(uid, {"id": me.id, "phone": st["phone"], "username": me.username, "name": me.first_name})
-    st["stage"] = "done"
-    return {"ok": True, "done": True, "me": me}
+        await store.set_state(uid,st["phone"],"password"); await c.disconnect(); store.encrypt_session(uid)
+        return {"ok":True,"need_password":True}
+    except PhoneCodeInvalidError:
+        await c.disconnect(); store.encrypt_session(uid); return {"ok":False,"error":"invalid code"}
+    except PhoneCodeExpiredError:
+        await store.del_state(uid); await c.disconnect(); store.encrypt_session(uid); return {"ok":False,"error":"code expired"}
+    except FloodWaitError as e:
+        await c.disconnect(); store.encrypt_session(uid); return {"ok":False,"error":f"floodwait {e.seconds}s"}
+    me=await c.get_me()
+    await store.set_meta(uid,{"id":me.id,"phone":st["phone"],"username":me.username,"name":me.first_name})
+    await store.del_state(uid); await c.disconnect(); store.encrypt_session(uid)
+    return {"ok":True,"done":True,"me":me}
+
 async def submit_password(uid, password):
-    st = STATE.get(uid)
-    if not st or st["stage"] != "password": return {"ok": False, "error": "no password prompt"}
-    client = st["client"]
-    try:
-        await client.sign_in(password=password)
-    except Exception as e: return {"ok": False, "error": str(e)}
-    me = await client.get_me()
-    store.set_meta(uid, {"id": me.id, "phone": st["phone"], "username": me.username, "name": me.first_name})
-    st["stage"] = "done"
-    return {"ok": True, "done": True, "me": me}
+    st=await store.get_state(uid)
+    if not st or st["stage"]!="password": return {"ok":False,"error":"no password prompt"}
+    sp=store.session_path(uid); store.decrypt_session(uid)
+    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    try: await c.sign_in(password=password)
+    except Exception as e:
+        await c.disconnect(); store.encrypt_session(uid); return {"ok":False,"error":str(e)}
+    me=await c.get_me()
+    await store.set_meta(uid,{"id":me.id,"phone":st["phone"],"username":me.username,"name":me.first_name})
+    await store.del_state(uid); await c.disconnect(); store.encrypt_session(uid)
+    return {"ok":True,"done":True,"me":me}
+
 async def get_client(uid):
-    st = STATE.get(uid)
-    if st and st.get("stage") == "done":
-        c = st["client"]
-        if not c.is_connected(): await c.connect()
-        return c
-    meta = store.get_meta(uid)
-    if not meta: return None
-    sp = store.session_path(uid)
-    client = TelegramClient(sp, config.API_ID, config.API_HASH)
-    await client.connect()
-    if await client.is_user_authorized():
-        STATE[uid] = {"client": client, "stage": "done"}
-        return client
+    if not await store.get_meta(uid): return None
+    sp=store.session_path(uid); store.decrypt_session(uid)
+    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    if await c.is_user_authorized(): return c
     return None
+
 async def logout(uid):
-    st = STATE.get(uid)
-    if st and st.get("client"):
-        try: await st["client"].log_out()
-        except Exception: pass
-    clear(uid); store.del_meta(uid)
+    c=await get_client(uid)
+    if c:
+        try: await c.log_out()
+        except: pass
+        await c.disconnect()
+    await store.del_meta(uid); await store.del_state(uid)

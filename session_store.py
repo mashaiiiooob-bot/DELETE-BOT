@@ -1,17 +1,35 @@
 import os, json
-SESSIONS_DIR = "sessions"
-META_FILE    = os.path.join(SESSIONS_DIR, "meta.json")
+from utils.crypto import SessionCrypto
+from utils.logger import logger
+import db
+
+SESSIONS_DIR="sessions"
 os.makedirs(SESSIONS_DIR, exist_ok=True)
-def _load_meta():
-    if not os.path.exists(META_FILE): return {}
-    with open(META_FILE, "r", encoding="utf-8") as f: return json.load(f)
-def _save_meta(m):
-    with open(META_FILE, "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False, indent=2)
-def session_path(uid): return os.path.join(SESSIONS_DIR, f"{uid}")
-def get_meta(uid): return _load_meta().get(str(uid))
-def set_meta(uid, data):
-    m = _load_meta(); m[str(uid)] = data; _save_meta(m)
-def del_meta(uid):
-    m = _load_meta(); m.pop(str(uid), None); _save_meta(m)
-    sp = session_path(uid) + ".session"
+_crypto=SessionCrypto()
+
+def session_path(uid): return os.path.join(SESSIONS_DIR,f"{uid}")
+
+async def get_meta(uid): return await db.get_meta(uid)
+async def set_meta(uid,data): await db.set_meta(uid,data)
+async def del_meta(uid):
+    await db.del_meta(uid)
+    sp=session_path(uid)+".session"
     if os.path.exists(sp): os.remove(sp)
+
+async def get_state(uid): return await db.get_state(uid)
+async def set_state(uid,phone,stage):
+    await db.set_state(uid, {"phone":phone,"stage":stage})
+async def del_state(uid): await db.del_state(uid)
+
+def encrypt_session(uid):
+    sp=session_path(uid)+".session"
+    if os.path.exists(sp):
+        with open(sp,"rb") as f: d=f.read()
+        with open(sp,"wb") as f: f.write(_crypto.encrypt(d))
+def decrypt_session(uid):
+    sp=session_path(uid)+".session"
+    if os.path.exists(sp):
+        try:
+            with open(sp,"rb") as f: d=f.read()
+            with open(sp,"wb") as f: f.write(_crypto.decrypt(d))
+        except Exception as e: logger.warning(f"decrypt {uid}: {e}")

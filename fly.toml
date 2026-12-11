@@ -1,0 +1,12 @@
+app = "tg-wipe-bot-voldy"
+primary_region = "fra"
+[build]
+[env]
+  CONCURRENCY = "4"
+[[mounts]]
+  source = "wipe_sessions"
+  destination = "/app/sessions"
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256

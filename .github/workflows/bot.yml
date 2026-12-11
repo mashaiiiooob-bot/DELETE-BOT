@@ -2,7 +2,7 @@ name: tg-wipe-bot
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 */5 * * *"
   push:
     branches: [main]
 concurrency:
@@ -14,41 +14,38 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+        with: { python-version: "3.11" }
       - name: restore sessions
         uses: actions/cache@v4
         with:
           path: sessions
           key: sessions-${{ github.run_id }}
-          restore-keys: |
-            sessions-
-      - name: install deps
-        run: pip install -r requirements.txt
-      - name: write config.py from env
+          restore-keys: sessions-
+      - run: pip install -r requirements.txt
+      - name: write config
         run: |
           cat > config.py <<'PY'
           import os
-          def _get(k, d=""):
-              return os.environ.get(k, d)
-          API_ID    = int(_get("API_ID", "0"))
-          API_HASH  = _get("API_HASH", "")
-          BOT_TOKEN = _get("BOT_TOKEN", "")
-          CONCURRENCY = int(_get("CONCURRENCY", "4"))
-          BASE_DELAY  = float(_get("BASE_DELAY", "0.1"))
-          BLOCK_BOTS  = _get("BLOCK_BOTS", "true").lower() == "true"
-          MAX_RETRIES = int(_get("MAX_RETRIES", "6"))
+          def _get(k,d=""): return os.environ.get(k,d)
+          API_ID    = int(_get("API_ID","0"))
+          API_HASH  = _get("API_HASH","")
+          BOT_TOKEN = _get("BOT_TOKEN","")
+          CONCURRENCY = int(_get("CONCURRENCY","4"))
+          BASE_DELAY  = float(_get("BASE_DELAY","0.1"))
+          BLOCK_BOTS  = _get("BLOCK_BOTS","true").lower()=="true"
+          MAX_RETRIES = int(_get("MAX_RETRIES","6"))
           PY
       - name: run bot
         env:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-        run: timeout 20700 python bot.py || true
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+        run: timeout 19800 python bot.py || true
       - name: save sessions
         if: always()
         uses: actions/upload-artifact@v4
