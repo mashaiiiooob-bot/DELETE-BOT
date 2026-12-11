@@ -4,6 +4,7 @@ from aiohttp import web
 from telethon import TelegramClient, events, Button
 import config, wiper, auth, session_store, db
 from backup import create_backup
+from graph_maker import generate_graph
 from auto_backup_task import backup_loop
 from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
@@ -433,6 +434,25 @@ async def send_temp(e, text, delay=10, **kwargs):
             pass
     asyncio.create_task(delete_later())
     return msg
+
+
+@BOT.on(events.NewMessage(pattern=r"^/graph$"))
+async def build_graph(e):
+    if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🧠 در حال اسکن شبکه و ساخت گراف ارتباطی...")
+    me = await c.get_me()
+    
+    # ساخت گراف
+    path = await generate_graph(c, me.id)
+    
+    if path and os.path.exists(path):
+        await e.reply(file=path, caption="🗺 **نقشه ارتباطات شما**\n\nاین عکس، کل شبکه چت‌های شماست.")
+        os.remove(path)
+    else:
+        await e.reply("❌ متاسفانه ساخت گراف با خطا مواجه شد.")
 
 async def health(request):
     try:
