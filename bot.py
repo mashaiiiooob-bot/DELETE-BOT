@@ -11,6 +11,7 @@ from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 
 from ghost_profile import generate_ghost_profile
 from mirror_engine import analyze_mirror
+from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
 from utils.logger import logger
@@ -242,6 +243,13 @@ async def callback_handler(e):
         await e.answer("در حال تحلیل...")
         report = await analyze_mirror(c, e.sender_id)
         await e.respond(report)
+        
+    elif e.data == b"web_panel":
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("لاگین کنید.", alert=True)
+        await e.answer("در حال ساخت پنل...")
+        link = await create_dashboard_link(c, e.sender_id)
+        await e.reply(f"🌐 [ورود به پنل مدیریت]({link})", link_preview=False)
         
     elif e.data == b"live_stats":
         import psutil
@@ -549,6 +557,16 @@ async def mirror_cmd(e):
     report = await analyze_mirror(c, e.sender_id)
     await msg.edit(report)
 
+
+@BOT.on(events.NewMessage(pattern=r"^/dashboard$"))
+async def dashboard_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    link = await create_dashboard_link(c, e.sender_id)
+    await e.reply(f"🌐 **پنل مدیریت وب شما آماده است:**\n\n[کلیک کنید]({link})\n\nاین لینک اختصاصی و امن است. هر کسی آن را ندارد.", link_preview=False)
+
 async def health(request):
     try:
         # Check DB connection
@@ -568,6 +586,7 @@ async def health(request):
 async def start_web(port):
     app = web.Application()
     app.router.add_get("/health", health)
+    app.router.add_get("/dash/{token}", dashboard_handler)
     webhook_url = os.environ.get("WEBHOOK_URL")
     if webhook_url:
         handler = BOT.webhook_handler()
