@@ -56,35 +56,29 @@ async def main():
     async def login(e):
         if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
         phone = e.pattern_match.group(1)
-        if not phone or not phone.startswith("+"): return await e.reply("usage: /login +98...")
-        await e.reply("📩 کد تایید ارسال شد. لطفا کد را به شکل `/code 12345` بفرستید.")
+        if not phone or not phone.startswith("+"):
+            return await e.reply("usage: /login +98...")
+            
+        await e.reply("📩 در حال ارسال کد تایید...")
         r = await auth.begin(e.sender_id, phone)
-        if not r["ok"]: return await e.reply(f"error: {r['error']}")
-        if r.get("already"): return await e.reply(f"already logged in")
+        if not r["ok"]: return await e.reply(f"❌ {r['error']}")
+        if r.get("already"): return await e.reply("✅ از قبل لاگین هستید.")
+        await e.reply("کد ارسال شد. لطفا کد را با دستور `/code 12345` بفرستید.")
 
     @BOT.on(events.NewMessage(pattern=r"^/code\s+(\S+)$"))
     async def code(e):
         if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
         r = await auth.submit_code(e.sender_id, e.pattern_match.group(1))
-        if not r["ok"]: return await e.reply(f"error: {r['error']}")
-        if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
+        if not r["ok"]: return await e.reply(f"❌ {r['error']}")
+        if r.get("need_password"): return await e.reply("🔐 رمز دو مرحله‌ای فعال است. لطفا `/password <رمز>` را بفرستید.")
         await e.reply(f"✅ با موفقیت وارد شدید: {r['me'].first_name}")
-
-    
-    @BOT.on(events.NewMessage(pattern=r"^/code\s+(\S+)$"))
-    async def code(e):
-        if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
-        r = await auth.submit_code(e.sender_id, e.pattern_match.group(1))
-        if not r["ok"]: return await e.reply(f"error: {r['error']}")
-        if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
-        await e.reply(f"logged in as {r['me'].first_name}")
 
     @BOT.on(events.NewMessage(pattern=r"^/password\s+(.+)$"))
     async def password(e):
         if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
         r = await auth.submit_password(e.sender_id, e.pattern_match.group(1))
-        if not r["ok"]: return await e.reply(f"error: {r['error']}")
-        await e.reply(f"logged in as {r['me'].first_name}")
+        if not r["ok"]: return await e.reply(f"❌ {r['error']}")
+        await e.reply(f"✅ با موفقیت وارد شدید: {r['me'].first_name}")
 
     @BOT.on(events.NewMessage(pattern=r"^/logout$"))
     async def logout(e):
