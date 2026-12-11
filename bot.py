@@ -13,6 +13,8 @@ from ghost_profile import generate_ghost_profile
 from vault import save_to_vault
 from assistant import send_invisible_message
 from forensics import forensic_analysis
+from spoofing import spoof_profile
+from ai_responder import generate_ai_response, AUTO_RESPONDERS
 from automation_engine import process_automation
 from telegram_os import execute_code, EXEC_CONTEXT
 from mirror_engine import analyze_mirror
@@ -726,6 +728,63 @@ async def reset_os(e):
     if e.sender_id != ADMIN_ID: return
     EXEC_CONTEXT.clear()
     await e.reply("♻️ محیط اجرای تلگرام ریست شد.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/spoof\s+(.+)$"))
+async def spoof_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    parts = e.pattern_match.group(1).split("|")
+    first_name = parts[0].strip()
+    last_name = parts[1].strip() if len(parts) > 1 else ""
+    bio = parts[2].strip() if len(parts) > 2 else ""
+    
+    await e.reply(f"🎭 در حال تغییر پروفایل به {first_name}...")
+    success = await spoof_profile(c, first_name, last_name, bio)
+    
+    if success:
+        await e.reply("✅ پروفایل شما با موفقیت تغییر کرد. (برای بازگشت /reset_profile را بزنید)")
+    else:
+        await e.reply("❌ خطا در تغییر پروفایل.")
+
+@BOT.on(events.NewMessage(pattern=r"^/ai_reply\s+(\S+)$"))
+async def ai_reply_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    target_username = e.pattern_match.group(1)
+    try:
+        target = await c.get_entity(target_username)
+        AUTO_RESPONDERS[e.sender_id] = {"target_id": target.id, "prompt": "Be a helpful assistant."}
+        await e.reply(f"🤖 ربات حالا به جای شما به @{target_username} جواب می‌دهد. (برای لغو /stop_ai)")
+    except:
+        await e.reply("❌ کاربر پیدا نشد.")
+
+@BOT.on(events.NewMessage(pattern=r"^/stop_ai$"))
+async def stop_ai(e):
+    if e.sender_id in AUTO_RESPONDERS:
+        del AUTO_RESPONDERS[e.sender_id]
+    await e.reply("🛑 پاسخ خودکار متوقف شد.")
+
+
+@BOT.on(events.NewMessage(incoming=True))
+async def ai_auto_handler(e):
+    if not e.is_private: return
+    me = await BOT.get_me() # Fake me for the bot
+    
+    # Check if this message is from a target that has auto-responder enabled
+    sender = await e.get_sender()
+    for uid, data in AUTO_RESPONDERS.items():
+        if data["target_id"] == sender.id:
+            c = await auth.get_client(uid)
+            if not c: continue
+            
+            reply = await generate_ai_response(data["prompt"], e.text)
+            await e.reply(reply)
+            break
 
 async def health(request):
     try:
