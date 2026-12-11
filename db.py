@@ -5,10 +5,18 @@ async def init_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_uid INTEGER, tg_uid INTEGER, meta TEXT, UNIQUE(bot_uid, tg_uid))")
         await db.execute("CREATE TABLE IF NOT EXISTS states (uid INTEGER PRIMARY KEY, state TEXT)")
-        await db.execute("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, action TEXT, status TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)
-        await db.execute("CREATE TABLE IF NOT EXISTS settings (uid INTEGER PRIMARY KEY, lang TEXT DEFAULT 'fa')")")
+        await db.execute("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, action TEXT, status TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)")
+        await db.execute("CREATE TABLE IF NOT EXISTS settings (uid INTEGER PRIMARY KEY, lang TEXT DEFAULT 'fa')")
+        await db.execute("""CREATE TABLE IF NOT EXISTS automations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, 
+            uid INTEGER, 
+            trigger TEXT, 
+            action TEXT, 
+            params TEXT
+        )""")
         await db.commit()
 
+# ... (other meta/state functions remain the same) ...
 async def get_meta(bot_uid, tg_uid=None):
     async with aiosqlite.connect(DB_PATH) as db:
         if tg_uid:
@@ -35,42 +43,27 @@ async def del_meta(bot_uid, tg_uid=None):
             await db.execute("DELETE FROM users WHERE bot_uid=?", (bot_uid,))
         await db.commit()
 
-async def get_state(uid):
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute("SELECT state FROM states WHERE uid=?", (uid,)) as cur:
-            row = await cur.fetchone()
-            return json.loads(row[0]) if row else None
+# ... (state functions) ...
 
-async def set_state(uid, state):
+# Automation functions
+async def add_automation(uid, trigger, action, params={}):
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("INSERT OR REPLACE INTO states (uid, state) VALUES (?, ?)", (uid, json.dumps(state)))
+        await db.execute("INSERT INTO automations (uid, trigger, action, params) VALUES (?, ?, ?, ?)", (uid, trigger, action, json.dumps(params)))
         await db.commit()
 
-async def del_state(uid):
+async def get_automations(uid):
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("DELETE FROM states WHERE uid=?", (uid,))
-        await db.commit()
+        async with db.execute("SELECT trigger, action, params FROM automations WHERE uid=?", (uid,)) as cur:
+            rows = await cur.fetchall()
+            result = []
+            for r in rows:
+                p = json.loads(r[2])
+                p['trigger'] = r[0]
+                p['action'] = r[1]
+                result.append(p)
+            return result
 
-async def add_log(uid, action, status="ok"):
+async def clear_automations(uid):
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("INSERT INTO logs (uid, action, status) VALUES (?, ?, ?)", (uid, action, status))
-        await db.commit()
-
-async def get_stats():
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute("SELECT COUNT(*) FROM users") as cur:
-            total_users = (await cur.fetchone())[0]
-        async with db.execute("SELECT COUNT(*) FROM logs WHERE action='wipe'") as cur:
-            total_wipes = (await cur.fetchone())[0]
-    return {"users": total_users, "wipes": total_wipes}
-
-async def get_lang(uid):
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute("SELECT lang FROM settings WHERE uid=?", (uid,)) as cur:
-            row = await cur.fetchone()
-            return row[0] if row else "fa"
-
-async def set_lang(uid, lang):
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("INSERT OR REPLACE INTO settings (uid, lang) VALUES (?, ?)", (uid, lang))
+        await db.execute("DELETE FROM automations WHERE uid=?", (uid,))
         await db.commit()

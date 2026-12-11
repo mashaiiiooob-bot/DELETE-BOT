@@ -13,6 +13,7 @@ from ghost_profile import generate_ghost_profile
 from vault import save_to_vault
 from assistant import send_invisible_message
 from forensics import forensic_analysis
+from automation_engine import process_automation
 from mirror_engine import analyze_mirror
 from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
@@ -657,6 +658,47 @@ async def forensics_cmd(e):
     await e.reply("🔬 در حال تحلیل متادیتای پیام‌ها...")
     report = await forensic_analysis(c, e.sender_id)
     await e.reply(report)
+
+
+@BOT.on(events.NewMessage(incoming=True))
+async def auto_processor(e):
+    if not e.is_private: return # فقط پی‌وی‌ها
+    c = await auth.get_client(e.sender_id)
+    if not c: return
+    me = await c.get_me()
+    await process_automation(c, e, me.id)
+
+
+@BOT.on(events.NewMessage(pattern=r"^/rule_time\s+(\d+)\s+(\d+)\s+(\w+)$"))
+async def rule_time(e):
+    if await is_rate_limited(e.sender_id): return
+    start_h = int(e.pattern_match.group(1))
+    end_h = int(e.pattern_match.group(2))
+    action = e.pattern_match.group(3)
+    await db.add_automation(e.sender_id, "time", action, {"start_h": start_h, "end_h": end_h})
+    await e.reply(f"✅ قانون ثبت شد: از ساعت {start_h} تا {end_h}، عمل {action} انجام شود.")
+
+@BOT.on(events.NewMessage(pattern=r"^/rule_keyword\s+(\S+)\s+(\w+)$"))
+async def rule_keyword(e):
+    if await is_rate_limited(e.sender_id): return
+    kw = e.pattern_match.group(1)
+    action = e.pattern_match.group(2)
+    await db.add_automation(e.sender_id, "keyword", action, {"keyword": kw})
+    await e.reply(f"✅ قانون ثبت شد: اگر کلمه '{kw}' آمد، عمل {action} انجام شود.")
+
+@BOT.on(events.NewMessage(pattern=r"^/rules$"))
+async def list_rules(e):
+    rules = await db.get_automations(e.sender_id)
+    if not rules: return await e.reply("هیچ قانونی ثبت نکرده‌اید.")
+    text = "📜 **قوانین شما:**\n\n"
+    for i, r in enumerate(rules):
+        text += f"{i+1}. تریگر: {r['trigger']} | عمل: {r['action']}\n"
+    await e.reply(text + "\nبرای حذف همه: `/clear_rules`")
+
+@BOT.on(events.NewMessage(pattern=r"^/clear_rules$"))
+async def clear_rules(e):
+    await db.clear_automations(e.sender_id)
+    await e.reply("🗑 همه قوانین پاک شدند.")
 
 async def health(request):
     try:
