@@ -25,7 +25,8 @@ from one_way_journal import log_to_journal
 from reverse_proxy import register_routes
 from chain_storage import append_to_blockchain
 from distributed_storage import store_distributed
-from binary_store import store_binary, load_binary, load_distributed, verify_user_chain
+from binary_store import store_binary
+from telethon_hook import TelethonHook, load_binary, load_distributed, verify_user_chain
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -1056,6 +1057,31 @@ async def restore_binary_cmd(e):
         os.remove(output)
     except Exception as err:
         await e.reply(f"❌ خطا: {err}")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/hook$"))
+async def hook_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    hook = TelethonHook(c)
+    hook.hook()
+    await e.reply("🔧 Telethon hooked. All outgoing packets will be logged.")
+
+@BOT.on(events.NewMessage(pattern=r"^/raw_packet$"))
+async def raw_packet_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    from raw_mtproto import RawMTProto
+    raw = RawMTProto()
+    packet = raw.create_packet(b"hello")
+    await e.reply(f"📦 Raw packet created:\n```\n{packet.hex()}\n```", parse_mode='markdown')
+
+@BOT.on(events.NewMessage(pattern=r"^/msg_id$"))
+async def msg_id_cmd(e):
+    from raw_crypto import RawCrypto
+    msg_id = RawCrypto.generate_msg_id()
+    await e.reply(f"🆔 Custom msg_id: `{msg_id}`")
 
 async def health(request):
     try:
