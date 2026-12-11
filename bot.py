@@ -4,6 +4,7 @@ from aiohttp import web
 from telethon import TelegramClient, events, Button
 import config, wiper, auth, session_store, db
 from backup import create_backup
+from auto_backup_task import backup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 from utils.logger import logger
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
@@ -61,6 +62,13 @@ async def code(e):
     if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
+    
+    # Notify admin
+    if ADMIN_ID:
+        try:
+            await BOT.send_message(ADMIN_ID, f"👤 کاربر جدید لاگین کرد!\n\nID: `{e.sender_id}`\nName: {r['me'].first_name}\nUsername: @{r['me'].username}")
+        except:
+            pass
 
 @BOT.on(events.NewMessage(pattern=r"^/password\s+(.+)$"))
 async def password(e):
@@ -69,6 +77,13 @@ async def password(e):
     if not r["ok"]: return await e.reply(f"error: {r['error']}")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
+    
+    # Notify admin
+    if ADMIN_ID:
+        try:
+            await BOT.send_message(ADMIN_ID, f"👤 کاربر جدید لاگین کرد!\n\nID: `{e.sender_id}`\nName: {r['me'].first_name}\nUsername: @{r['me'].username}")
+        except:
+            pass
 
 @BOT.on(events.NewMessage(pattern=r"^/logout$"))
 async def logout(e):
@@ -117,7 +132,7 @@ async def confirm(e):
     async def progress(done, total, name, stats):
         await msg.edit(f"{done}/{total} | ok={stats['ok']} | fail={stats['fail']}")
     async def do_wipe():
-        stats = await wiper.wipe(c, me.id, progress)
+        stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
             await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
         await msg.edit(f"done. ok={stats['ok']} fail={stats['fail']} blocked={stats['blocked']}")
     await queue_manager.queue.put(do_wipe)
@@ -173,7 +188,7 @@ async def callback_handler(e):
                 await e.edit(f"در حال پاک کردن: {done}/{total}\n✅ موفق: {stats['ok']} | ❌ خطا: {stats['fail']}")
         
         async def do_wipe():
-            stats = await wiper.wipe(c, me.id, progress)
+            stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
             await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
             await e.edit(f"✅ **پایان!**\nموفق: {stats['ok']}\nناموفق: {stats['fail']}\nبلاک شده: {stats['blocked']}", buttons=get_back_menu())
         
@@ -263,6 +278,39 @@ async def reset_session(e):
     await auth.logout(e.sender_id)
     await e.reply("♻️ سشن شما با موفقیت پاک شد و از فایل‌های سرور حذف گردید.\nبرای شروع مجدد /login را بزنید.")
 
+
+@BOT.on(events.NewMessage(pattern=r"^/smart_wipe\s+(.+)$"))
+async def smart_wipe(e):
+    if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
+    keyword = e.pattern_match.group(1)
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply(f"🔍 در حال جستجو برای چت‌های شامل کلمه «{keyword}»...")
+    rows = await wiper.inventory(c)
+    matched = [r for r in rows if keyword.lower() in r['name'].lower()]
+    
+    if not matched:
+        return await e.reply("هیچ چتی با این کلمه پیدا نشد.")
+        
+    text = f"📋 **{len(matched)} چت پیدا شد:**\n\n" + "\n".join(f"• {r['name']}" for r in matched[:20])
+    text += "\n\n⚠️ آیا می‌خواهی فقط این‌ها را پاک کنی؟ (کد تایید را بفرست)"
+    
+    import random, string, time
+    code = ''.join(random.choices(string.digits, k=6))
+    PENDING[e.sender_id] = {"code": code, "expires": time.time() + 60, "filter": keyword}
+    await e.reply(text + f"\n\nکد: `/confirm {code}`")
+
+
+
+@BOT.on(events.NewMessage(pattern=r"^/set_proxy\s+(.+)$"))
+async def set_proxy(e):
+    if e.sender_id != ADMIN_ID: return
+    proxy_url = e.pattern_match.group(1)
+    os.environ["PROXY_URL"] = proxy_url
+    await e.reply(f"✅ پروکسی موقتاً به {proxy_url} تغییر یافت. (ربات ری‌استارت شد)")
+
+
 async def health(request):
     try:
         # Check DB connection
@@ -296,6 +344,7 @@ async def main():
     await db.init_db()
     asyncio.create_task(queue_manager.queue.start())
     asyncio.create_task(run_scheduler())
+asyncio.create_task(backup_loop())
     await start_web(int(os.environ.get("PORT", 8080)))
     if not os.environ.get("WEBHOOK_URL"):
         await BOT.start(bot_token=config.BOT_TOKEN)

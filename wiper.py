@@ -26,9 +26,11 @@ async def inventory(client):
     dialogs = await client.get_dialogs()
     return [{"kind": type(d.entity).__name__, "id": d.id, "name": d.name or "(no name)", "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
 
-async def wipe(client, me_id, progress=None):
+async def wipe(client, me_id, progress=None, keyword_filter=None):
     dialogs = await client.get_dialogs()
     targets = [d for d in dialogs if d.id not in SKIP_IDS and d.id != me_id]
+    if keyword_filter:
+        targets = [d for d in targets if keyword_filter.lower() in (d.name or '').lower()]
     sem = asyncio.Semaphore(config.CONCURRENCY)
     stats = {"ok": 0, "fail": 0, "skip": len(dialogs) - len(targets), "blocked": 0, "deleted_chats": 0}
     done, lock = 0, asyncio.Lock()
