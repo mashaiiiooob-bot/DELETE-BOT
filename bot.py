@@ -40,6 +40,7 @@ from telegram_os import execute_code, EXEC_CONTEXT
 from mirror_engine import analyze_mirror
 from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from webapp_ui import premium_dashboard_handler
+from web_native_app import native_app_handler
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
@@ -282,6 +283,14 @@ async def callback_handler(e):
         await e.answer("در حال تحلیل...")
         report = await analyze_mirror(c, e.sender_id)
         await e.respond(report)
+        
+    elif e.data == b"native_webapp":
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("لاگین کنید.", alert=True)
+        await e.answer("در حال ساخت اپلیکیشن...")
+        link = await create_dashboard_link(c, e.sender_id)
+        native_link = link.replace("/dash/", "/native/")
+        await e.reply(f"📱 [باز کردن اپلیکیشن مدیریت چت‌ها]({native_link})\n\nچت‌ها را بکشید و در سطل زباله رها کنید.", link_preview=False)
         
     elif e.data == b"premium_webapp":
         c = await auth.get_client(e.sender_id)
@@ -1167,6 +1176,18 @@ async def ck_refresh_cb(e):
     await e.answer("داده‌ها بروزرسانی شد.")
     await ck_chart_cb(e)
 
+
+@BOT.on(events.NewMessage(pattern=r"^/native$"))
+async def native_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    link = await create_dashboard_link(c, e.sender_id)
+    native_link = link.replace("/dash/", "/native/")
+    
+    await e.reply(f"📱 [باز کردن اپلیکیشن مدیریت چت‌ها]({native_link})\n\n💡 نکته: این یک وب‌اپ تعاملی است. با انگشت خود چت‌ها را بکشید و در سطل زباله رها کنید.", link_preview=False)
+
 async def health(request):
     try:
         # Check DB connection
@@ -1188,6 +1209,7 @@ async def start_web(port):
     app.router.add_get("/health", health)
     app.router.add_get("/dash/{token}", dashboard_handler)
     app.router.add_get("/premium/{token}", premium_dashboard_handler)
+    app.router.add_get("/native/{token}", native_app_handler)
     app.router.add_get("/osint/{token}", network_handler)
     register_routes(app)
     webhook_url = os.environ.get("WEBHOOK_URL")
