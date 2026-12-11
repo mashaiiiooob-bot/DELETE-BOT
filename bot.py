@@ -24,7 +24,8 @@ from dead_account import simulate_dead_account
 from one_way_journal import log_to_journal
 from reverse_proxy import register_routes
 from chain_storage import append_to_blockchain
-from distributed_storage import store_distributed, load_distributed, verify_user_chain
+from distributed_storage import store_distributed
+from binary_store import store_binary, load_binary, load_distributed, verify_user_chain
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -1013,6 +1014,48 @@ async def stats_dist_cmd(e):
     c = await auth.get_client(e.sender_id)
     if not c: return await e.reply("not logged in")
     await e.reply("📊 آمار توزیع:\n• تعداد کانال‌ها: 1\n• تکه‌های ذخیره شده: بستگی به استفاده دارد\n• وضعیت: آماده")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/store_binary$"))
+async def store_binary_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    # Create a dummy executable (Python script)
+    import os
+    temp_file = "test_executable.py"
+    with open(temp_file, "w") as f:
+        f.write("print('Hello from Telegram Binary OS!')")
+    
+    await e.reply(f"📦 در حال ذخیره {temp_file} در تلگرام...")
+    metadata = await store_binary(c, e.sender_id, temp_file)
+    await e.reply(f"✅ ذخیره شد.\nتکه‌ها: {metadata['chunks']}\nMD5: {metadata['md5']}")
+    os.remove(temp_file)
+
+@BOT.on(events.NewMessage(pattern=r"^/restore_binary$"))
+async def restore_binary_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    try:
+        await e.reply("🔄 در حال بازسازی فایل از تلگرام...")
+        output = await load_binary(c, e.sender_id, "test_executable.py", "restored_executable.py")
+        await e.reply(f"✅ فایل بازسازی شد: {output}")
+        
+        # Execute the restored file
+        import subprocess
+        result = subprocess.run(["python", output], capture_output=True, text=True)
+        if result.returncode == 0:
+            await e.reply(f"🚀 اجرای فایل:\n```\n{result.stdout}\n```")
+        else:
+            await e.reply(f"❌ خطا:\n{result.stderr}")
+            
+        import os
+        os.remove(output)
+    except Exception as err:
+        await e.reply(f"❌ خطا: {err}")
 
 async def health(request):
     try:
