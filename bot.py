@@ -46,6 +46,8 @@ from ultimate_wipe import ultimate_wipe
 from utils.logger import logger
 from ui_dashboard import get_dashboard_keyboard, get_dashboard_text
 from ui_paginator import paginate_list
+from cockpit_data import get_cockpit_data, build_bar_chart, build_heatmap
+from handlers.ui import get_cockpit_menu
 from ui_settings import get_settings_keyboard, get_settings_text
 from log_setup import setup_file_logging
 setup_file_logging()
@@ -1120,6 +1122,50 @@ async def raw_msgid_cmd(e):
     from raw_crypto import RawCrypto
     msg_id = RawCrypto.generate_msg_id()
     await e.reply(f"🆔 Custom msg_id: `{msg_id}`\n\n(این عدد جایگزین msg_id پیش‌فرض Telethon می‌شود.)")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/cockpit$"))
+async def cockpit_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🛸 در حال راه‌اندازی کابین خلبان...")
+    data = await get_cockpit_data(c, e.sender_id)
+    chart = build_bar_chart(data["hours"])
+    heatmap = build_heatmap(data["days"])
+    
+    text = f"""🚀 **کابین خلبان (Cockpit)**
+
+📈 **نمودار فعالیت (به تفکیک ساعت):**
+{chart}
+
+🔥 **نقشه حرارتی (روزهای هفته):**
+{heatmap}
+
+از دکمه‌های زیر برای تعامل استفاده کنید:"""
+    await e.reply(text, buttons=get_cockpit_menu(), parse_mode='markdown')
+
+@BOT.on(events.CallbackQuery(data=b"ck_chart"))
+async def ck_chart_cb(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.answer("لاگین کنید.", alert=True)
+    data = await get_cockpit_data(c, e.sender_id)
+    chart = build_bar_chart(data["hours"])
+    await e.edit(f"📈 **نمودار فعالیت:**\n\n{chart}", buttons=get_cockpit_menu(), parse_mode='markdown')
+
+@BOT.on(events.CallbackQuery(data=b"ck_heatmap"))
+async def ck_heatmap_cb(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.answer("لاگین کنید.", alert=True)
+    data = await get_cockpit_data(c, e.sender_id)
+    heatmap = build_heatmap(data["days"])
+    await e.edit(f"🔥 **نقشه حرارتی:**\n\n{heatmap}", buttons=get_cockpit_menu(), parse_mode='markdown')
+
+@BOT.on(events.CallbackQuery(data=b"ck_refresh"))
+async def ck_refresh_cb(e):
+    await e.answer("داده‌ها بروزرسانی شد.")
+    await ck_chart_cb(e)
 
 async def health(request):
     try:

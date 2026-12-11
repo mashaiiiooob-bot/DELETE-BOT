@@ -17,5 +17,12 @@ def get_wipe_confirm(code):
         [Button.inline("❌ انصراف", b"cancel")]
     ]
 
+def get_cockpit_menu():
+    return [
+        [Button.inline("📊 نمودار فعالیت", b"ck_chart"), Button.inline("🔥 نقشه حرارتی", b"ck_heatmap")],
+        [Button.inline("🪪 کارت شناسایی", b"ck_idcard"), Button.inline("🔄 بروزرسانی", b"ck_refresh")],
+        [Button.inline("🔙 بازگشت", b"dash_back")]
+    ]
+
 def get_back_menu():
     return [[Button.inline("🔙 بازگشت", b"back")], [Button.inline("👑 پنل ادمین", b"admin_panel")]]
