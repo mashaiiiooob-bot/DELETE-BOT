@@ -23,6 +23,7 @@ from active_defense import defense_loop
 from dead_account import simulate_dead_account
 from one_way_journal import log_to_journal
 from reverse_proxy import register_routes
+from chain_storage import append_to_blockchain, verify_user_chain
 from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
@@ -98,6 +99,7 @@ async def code(e):
     if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
+    await append_to_blockchain(c, e.sender_id, 'login', {'username': r['me'].username, 'time': str(r['me'].id)})
     
     # Notify admin
     if ADMIN_ID:
@@ -113,6 +115,7 @@ async def password(e):
     if not r["ok"]: return await e.reply(f"❌ خطا: {r['error']}")
     await e.reply(f"logged in as {r['me'].first_name}")
     await db.add_log(e.sender_id, 'login')
+    await append_to_blockchain(c, e.sender_id, 'login', {'username': r['me'].username, 'time': str(r['me'].id)})
     
     # Notify admin
     if ADMIN_ID:
@@ -963,6 +966,21 @@ async def defense_on_cmd(e):
     if not c: return await e.reply("not logged in")
     asyncio.create_task(defense_loop(c, e.sender_id, e.sender_id))
     await e.reply("🛡 بادیگارد فعال شد. هر لاگین مشکوکی مسدود می‌شود.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/verify_chain$"))
+async def verify_chain_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🔗 در حال بازخوانی زنجیره بلاک‌ها از تلگرام...")
+    is_valid, msg = await verify_user_chain(c, e.sender_id)
+    
+    if is_valid:
+        await e.reply(f"✅ **زنجیره سالم است.**\n\n{msg}")
+    else:
+        await e.reply(f"🚨 **هشدار! زنجیره دستکاری شده!**\n\n{msg}")
 
 async def health(request):
     try:
