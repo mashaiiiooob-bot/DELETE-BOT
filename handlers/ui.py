@@ -1,4 +1,5 @@
 from telethon import Button
+from ui_admin import get_admin_keyboard, get_users_list
 
 def get_main_menu():
     return [
@@ -17,4 +18,4 @@ def get_wipe_confirm(code):
     ]
 
 def get_back_menu():
-    return [[Button.inline("🔙 بازگشت", b"back")]]
+    return [[Button.inline("🔙 بازگشت", b"back")], [Button.inline("👑 پنل ادمین", b"admin_panel")]]
