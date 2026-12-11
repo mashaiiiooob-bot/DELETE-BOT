@@ -2,11 +2,12 @@ import asyncio, os, time, json, random, string
 from collections import defaultdict
 from aiohttp import web
 from telethon import TelegramClient, events, Button
-import config, wiper, auth, session_store, db, queue_manager, shutdown_handler
+import config, wiper, auth, session_store, db, db, queue_manager, shutdown_handler
 from utils.logger import logger
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
 
-BOT = TelegramClient("bot_session", config.API_ID, config.API_HASH)
+ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))
+BOT = TelegramClient("bot_session", config.API_ID, config.API_HASH, proxy=__import__('os').environ.get('PROXY_URL'))
 PENDING = {}
 RATE_LIMIT = defaultdict(list)
 
@@ -44,6 +45,7 @@ async def code(e):
     if not r["ok"]: return await e.reply(f"error: {r['error']}")
     if r.get("need_password"): return await e.reply("2FA required. send /password <2FA>")
     await e.reply(f"logged in as {r['me'].first_name}")
+    await db.add_log(e.sender_id, 'login')
 
 @BOT.on(events.NewMessage(pattern=r"^/password\s+(.+)$"))
 async def password(e):
@@ -51,6 +53,7 @@ async def password(e):
     r = await auth.submit_password(e.sender_id, e.pattern_match.group(1))
     if not r["ok"]: return await e.reply(f"error: {r['error']}")
     await e.reply(f"logged in as {r['me'].first_name}")
+    await db.add_log(e.sender_id, 'login')
 
 @BOT.on(events.NewMessage(pattern=r"^/logout$"))
 async def logout(e):
@@ -99,6 +102,7 @@ async def confirm(e):
         await msg.edit(f"{done}/{total} | ok={stats['ok']} | fail={stats['fail']}")
     async def do_wipe():
         stats = await wiper.wipe(c, me.id, progress)
+            await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
         await msg.edit(f"done. ok={stats['ok']} fail={stats['fail']} blocked={stats['blocked']}")
     await queue_manager.queue.put(do_wipe)
 
@@ -154,6 +158,7 @@ async def callback_handler(e):
         
         async def do_wipe():
             stats = await wiper.wipe(c, me.id, progress)
+            await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
             await e.edit(f"✅ **پایان!**\nموفق: {stats['ok']}\nناموفق: {stats['fail']}\nبلاک شده: {stats['blocked']}", buttons=get_back_menu())
         
         await queue_manager.queue.put(do_wipe)
@@ -171,6 +176,32 @@ async def callback_handler(e):
         PENDING.pop(e.sender_id, None)
         await e.edit("عملیات لغو شد.", buttons=get_back_menu())
 
+
+
+@BOT.on(events.NewMessage(pattern=r"^/admin_stats$"))
+async def admin_stats(e):
+    if e.sender_id != ADMIN_ID: return
+    stats = await db.get_stats()
+    await e.reply(f"📊 **آمار ربات**\n\n👥 کاربران ثبت‌نام شده: {stats['users']}\n🧹 کل پاک‌سازی‌ها: {stats['wipes']}")
+
+@BOT.on(events.NewMessage(pattern=r"^/admin_broadcast\s+(.+)$"))
+async def admin_broadcast(e):
+    if e.sender_id != ADMIN_ID: return
+    msg = e.pattern_match.group(1)
+    users = []
+    async with __import__("aiosqlite").connect(db.DB_PATH) as conn:
+        async with conn.execute("SELECT uid FROM users") as cur:
+            users = await cur.fetchall()
+    
+    success = 0
+    for (uid,) in users:
+        try:
+            await BOT.send_message(uid, f"📢 **اطلاعیه:**\n\n{msg}")
+            success += 1
+            await asyncio.sleep(0.5)
+        except:
+            pass
+    await e.reply(f"پیام به {success} کاربر ارسال شد.")
 
 async def health(request): return web.Response(text="OK")
 

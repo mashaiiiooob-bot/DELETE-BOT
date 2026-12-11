@@ -2,10 +2,13 @@ from telethon import TelegramClient
 from telethon.errors import (SessionPasswordNeededError, PhoneCodeInvalidError,
                               PhoneCodeExpiredError, FloodWaitError, AuthKeyUnregisteredError)
 import config, session_store as store
+import os
+proxy = os.environ.get('PROXY_URL')
+from keep_alive import session_keepalive
 
 async def begin(uid, phone):
     sp=store.session_path(uid); store.decrypt_session(uid)
-    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    c=TelegramClient(sp, config.API_ID, config.API_HASH, proxy=proxy); await c.connect()
     if await c.is_user_authorized():
         me=await c.get_me()
         await store.set_meta(uid,{"id":me.id,"phone":phone,"username":me.username,"name":me.first_name})
@@ -21,7 +24,7 @@ async def submit_code(uid, code):
     st=await store.get_state(uid)
     if not st or st["stage"]!="code": return {"ok":False,"error":"no pending login"}
     sp=store.session_path(uid); store.decrypt_session(uid)
-    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    c=TelegramClient(sp, config.API_ID, config.API_HASH, proxy=proxy); await c.connect()
     try: await c.sign_in(st["phone"],code)
     except SessionPasswordNeededError:
         await store.set_state(uid,st["phone"],"password"); await c.disconnect(); store.encrypt_session(uid)
@@ -41,7 +44,7 @@ async def submit_password(uid, password):
     st=await store.get_state(uid)
     if not st or st["stage"]!="password": return {"ok":False,"error":"no password prompt"}
     sp=store.session_path(uid); store.decrypt_session(uid)
-    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
+    c=TelegramClient(sp, config.API_ID, config.API_HASH, proxy=proxy); await c.connect()
     try: await c.sign_in(password=password)
     except Exception as e:
         await c.disconnect(); store.encrypt_session(uid); return {"ok":False,"error":str(e)}
@@ -53,8 +56,10 @@ async def submit_password(uid, password):
 async def get_client(uid):
     if not await store.get_meta(uid): return None
     sp=store.session_path(uid); store.decrypt_session(uid)
-    c=TelegramClient(sp, config.API_ID, config.API_HASH); await c.connect()
-    if await c.is_user_authorized(): return c
+    c=TelegramClient(sp, config.API_ID, config.API_HASH, proxy=proxy); await c.connect()
+    if await c.is_user_authorized():
+        asyncio.create_task(session_keepalive(c))
+        return c
     return None
 
 async def logout(uid):
