@@ -42,6 +42,7 @@ from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TO
 from webapp_ui import premium_dashboard_handler
 from web_native_app import native_app_handler
 from bot_cloner import clone_bot
+from voice_call import initiate_call
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
@@ -1204,6 +1205,22 @@ async def clone_cmd(e):
         os.remove(zip_path)
     except Exception as err:
         await e.reply(f"❌ خطا: {err}")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/call$"))
+async def call_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    me = await c.get_me()
+    await e.reply("📞 در حال برقراری تماس صوتی... (این یک تماس واقعی است)")
+    
+    result = await initiate_call(c, me.id)
+    if result:
+        await e.reply("✅ تماس با موفقیت آغاز شد. (در تلگرام خود تماس را پاسخ دهید)")
+    else:
+        await e.reply("❌ متأسفانه تماس برقرار نشد. (شاید تلگرام اجازه نمی‌دهد)")
 
 async def health(request):
     try:
