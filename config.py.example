@@ -1,0 +1,10 @@
+import os
+def _get(key, default=""):
+    return os.environ.get(key, default)
+API_ID    = int(_get("API_ID", "0"))
+API_HASH  = _get("API_HASH", "")
+BOT_TOKEN = _get("BOT_TOKEN", "")
+CONCURRENCY = int(_get("CONCURRENCY", "4"))
+BASE_DELAY  = float(_get("BASE_DELAY", "0.1"))
+BLOCK_BOTS  = _get("BLOCK_BOTS", "true").lower() == "true"
+MAX_RETRIES = int(_get("MAX_RETRIES", "6"))

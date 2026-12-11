@@ -1,0 +1,8 @@
+config.py
+*.session
+*.session-journal
+.env
+__pycache__/
+*.pyc
+sessions/
+inventory_backup.json

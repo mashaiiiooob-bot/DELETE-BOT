@@ -1,0 +1,54 @@
+import asyncio
+import config
+from telethon.errors import FloodWaitError
+from telethon.tl.functions.channels import LeaveChannelRequest
+from telethon.tl.functions.contacts import BlockRequest
+from telethon.tl.functions.messages import DeleteHistoryRequest
+from telethon.tl.types import Channel, Chat, User
+SKIP_IDS = {777000}
+async def _call(coro_factory, label, sem):
+    async with sem:
+        for attempt in range(config.MAX_RETRIES):
+            try:
+                await coro_factory()
+                await asyncio.sleep(config.BASE_DELAY)
+                return True, None
+            except FloodWaitError as e:
+                await asyncio.sleep(e.seconds + 2 + attempt * 1.5)
+            except Exception as e:
+                return False, str(e)
+        return False, "retries exhausted"
+async def inventory(client):
+    dialogs = await client.get_dialogs()
+    return [{"kind": type(d.entity).__name__, "id": d.id,
+             "name": d.name or "(no name)",
+             "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
+async def wipe(client, me_id, progress=None):
+    dialogs = await client.get_dialogs()
+    targets = [d for d in dialogs if d.id not in SKIP_IDS and d.id != me_id]
+    sem = asyncio.Semaphore(config.CONCURRENCY)
+    stats = {"ok": 0, "fail": 0, "skip": len(dialogs) - len(targets), "blocked": 0}
+    done, lock = 0, asyncio.Lock()
+    async def handle(d):
+        nonlocal done
+        ent, name = d.entity, (d.name or "(no name)")
+        if isinstance(ent, Channel):
+            ok, err = await _call(lambda: client(LeaveChannelRequest(ent)), f"leave:{name}", sem)
+            action = "left"
+        elif isinstance(ent, Chat):
+            ok, err = await _call(lambda: client.delete_dialog(ent), f"group:{name}", sem)
+            action = "deleted group"
+        else:
+            if config.BLOCK_BOTS and isinstance(ent, User) and getattr(ent, "bot", False):
+                bok, _ = await _call(lambda: client(BlockRequest(id=ent)), f"block:{name}", sem)
+                if bok:
+                    async with lock: stats["blocked"] += 1
+            ok, err = await _call(lambda: client(DeleteHistoryRequest(peer=ent, max_id=0, just_clear=False, revoke=True)), f"delpm:{name}", sem)
+            action = "deleted pm"
+        async with lock:
+            done += 1
+            stats["ok" if ok else "fail"] += 1
+            if progress and (done % 5 == 0 or done == len(targets)):
+                await progress(done, len(targets), name, stats)
+    await asyncio.gather(*(handle(d) for d in targets))
+    return stats
