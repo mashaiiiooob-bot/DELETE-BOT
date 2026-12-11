@@ -1266,6 +1266,12 @@ async def radio_cmd(e):
     
     await e.reply(f"🎧 [پخش زنده رادیو]({base_url}/radio/{token})\n\nفایل: `{file_path}`", link_preview=False)
 
+
+@BOT.on(events.NewMessage(pattern=r"^/live$"))
+async def live_cmd(e):
+    base_url = __import__('os').environ.get("WEBHOOK_URL", "http://localhost:8080")
+    await e.reply(f"🧠 [داشبورد زنده مغز ربات]({base_url}/live)\n\n(بهترین تجربه در دسکتاپ)", link_preview=False)
+
 async def health(request):
     try:
         # Check DB connection
@@ -1293,6 +1299,7 @@ async def start_web(port):
     app.router.add_get("/osint/{token}", network_handler)
     register_routes(app)
     register_stream_routes(app)
+    register_live_dashboard(app)
     webhook_url = os.environ.get("WEBHOOK_URL")
     if webhook_url:
         handler = BOT.webhook_handler()
