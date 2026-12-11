@@ -8,6 +8,10 @@ from graph_maker import generate_graph
 from auto_backup_task import backup_loop
 from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
+
+from ghost_profile import generate_ghost_profile
+from ai_wiper import analyze_and_wipe
+from ultimate_wipe import ultimate_wipe
 from utils.logger import logger
 from log_setup import setup_file_logging
 setup_file_logging()
@@ -222,6 +226,15 @@ async def callback_handler(e):
         await auth.logout(e.sender_id)
         await e.edit("خارج شدید. برای ورود مجدد /login را بزنید.", buttons=None)
         
+    elif e.data == b"ghost_btn":
+        await e.answer("در حال ساخت پروفایل سایه...")
+        c = await auth.get_client(e.sender_id)
+        if c:
+            report = await generate_ghost_profile(c, e.sender_id)
+            await e.respond(report)
+        else:
+            await e.answer("ابتدا لاگین کنید.", alert=True)
+            
     elif e.data == b"live_stats":
         import psutil
         import shutil
@@ -453,6 +466,69 @@ async def build_graph(e):
         os.remove(path)
     else:
         await e.reply("❌ متاسفانه ساخت گراف با خطا مواجه شد.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/ghost$"))
+async def ghost_profile_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    await e.reply("👻 در حال ساخت پروفایل سایه...")
+    report = await generate_ghost_profile(c, e.sender_id)
+    await e.reply(report)
+
+@BOT.on(events.NewMessage(pattern=r"^/ai_wipe$"))
+async def ai_wipe_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    await e.reply("🧠 هوش مصنوعی در حال تحلیل چت‌ها...")
+    to_delete, to_keep = await analyze_and_wipe(c, e.sender_id)
+    
+    if not to_delete:
+        return await e.reply("✅ هیچ چت اسپمی پیدا نشد که بخوام پاک کنم.")
+        
+    text = f"🧹 **{len(to_delete)} چت اسپم شناسایی شد:**\n\n" + "\n".join(f"• {d.name}" for d in to_delete[:15])
+    text += f"\n\n✅ {len(to_keep)} چت ارزشمند باقی می‌ماند.\n\nبرای تایید پاکسازی بنویس: `/confirm_ai`"
+    
+    # ذخیره برای مرحله بعد
+    PENDING[e.sender_id] = {"type": "ai", "targets": to_delete}
+    await e.reply(text)
+
+@BOT.on(events.NewMessage(pattern=r"^/confirm_ai$"))
+async def confirm_ai(e):
+    p = PENDING.get(e.sender_id)
+    if not p or p.get("type") != "ai": return await e.reply("عملیات منقضی شده.")
+    del PENDING[e.sender_id]
+    
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    msg = await e.reply("⏳ در حال حذف...")
+    count = 0
+    for d in p["targets"]:
+        try:
+            await c.delete_dialog(d.entity)
+            count += 1
+        except: pass
+        
+    await msg.edit(f"✅ {count} چت اسپم پاک شد.")
+
+@BOT.on(events.NewMessage(pattern=r"^/ultimate_wipe$"))
+async def ultimate_wipe_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("☢️ **اخطار!**\nاین عملیات تمام سشن‌های دیگر، پروفایل و تنظیمات اکانت را نابود می‌کند.\nبرای تایید: `/confirm_ultimate`")
+    
+@BOT.on(events.NewMessage(pattern=r"^/confirm_ultimate$"))
+async def confirm_ultimate(e):
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    msg = await e.reply("☢️ در حال نابودسازی ردپا...")
+    stats = await ultimate_wipe(c, e.sender_id)
+    await msg.edit(f"✅ **پایان نابودسازی**\n\n🔒 سشن‌های بسته شده: {stats['sessions_killed']}\n🚫 آنبلاک شده‌ها: {stats['unblocked']}\n👤 پروفایل پاک شد: {stats['cleared_profile']}")
 
 async def health(request):
     try:
