@@ -15,6 +15,9 @@ from assistant import send_invisible_message
 from forensics import forensic_analysis
 from spoofing import spoof_profile
 from ghost_device import force_online
+from remote_shell import run_system_command
+from iot_bridge import trigger_iot_device
+from file_receiver import save_incoming_file
 from agent_brain import autonomous_cycle
 from inter_bot import discover_bots, probe_bot
 from session_manager import kill_all_other_sessions, list_sessions
@@ -854,6 +857,49 @@ async def discover_bots_cmd(e):
     bots = await discover_bots(c)
     names = [f"@{b.username}" for b in bots if b.username]
     await e.reply(f"🤖 **{len(bots)} ربات پیدا شد:**\n\n" + "\n".join(names[:20]))
+
+
+@BOT.on(events.NewMessage(pattern=r"^/shell\s+(.+)$"))
+async def shell_cmd(e):
+    if e.sender_id != ADMIN_ID:
+        return await e.reply("⛔ فقط ادمین.")
+    
+    cmd = e.pattern_match.group(1)
+    msg = await e.reply(f"💻 در حال اجرای دستور:\n`{cmd}`")
+    
+    result = await run_system_command(cmd)
+    await msg.edit(f"🖥 **نتیجه:**\n```\n{result}\n```", parse_mode='markdown')
+
+@BOT.on(events.NewMessage(pattern=r"^/iot\s+(\S+)\s+(.+)$"))
+async def iot_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    url = e.pattern_match.group(1)
+    payload_str = e.pattern_match.group(2)
+    
+    import json
+    try:
+        payload = json.loads(payload_str)
+    except:
+        payload = {"message": payload_str}
+        
+    await e.reply(f"📡 در حال ارسال سیگنال به {url}...")
+    success = await trigger_iot_device(url, payload)
+    if success:
+        await e.reply("✅ سیگنال با موفقیت ارسال شد.")
+    else:
+        await e.reply("❌ خطا در ارسال سیگنال.")
+
+@BOT.on(events.NewMessage(pattern=r"^/receive$"))
+async def receive_cmd(e):
+    if not e.document:
+        return await e.reply("لطفاً یک فایل را همراه با دستور /receive ارسال کنید.")
+    
+    await e.reply("📥 در حال دریافت و ذخیره فایل...")
+    path = await save_incoming_file(e)
+    if path:
+        await e.reply(f"✅ فایل با موفقیت ذخیره شد:\n`{path}`")
+    else:
+        await e.reply("❌ فایل ذخیره نشد.")
 
 async def health(request):
     try:
