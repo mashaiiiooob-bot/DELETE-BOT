@@ -104,6 +104,7 @@ async def wipe_cmd(e):
 
 @BOT.on(events.NewMessage(pattern=r"^/confirm\s+(\S+)$"))
 async def confirm(e):
+  try:
     code = e.pattern_match.group(1)
     p = PENDING.get(e.sender_id)
     if not p or p["code"] != code or time.time() > p["expires"]:
@@ -191,6 +192,13 @@ async def callback_handler(e):
         await auth.logout(e.sender_id)
         await e.edit("خارج شدید. برای ورود مجدد /login را بزنید.", buttons=None)
         
+    elif e.data == b"live_stats":
+        import psutil
+        # دریافت اطلاعات سیستم
+        cpu = psutil.cpu_percent()
+        ram = psutil.virtual_memory().percent
+        await e.edit(f"📊 **مانیتورینگ سرور**\n\n💻 CPU: {cpu}%\n🧠 RAM: {ram}%\n⏱ Uptime: Online", buttons=get_back_menu())
+        
     elif e.data == b"back":
         meta = await session_store.get_meta(e.sender_id)
         if meta: await e.edit("منوی اصلی:", buttons=get_main_menu())
@@ -255,7 +263,21 @@ async def reset_session(e):
     await auth.logout(e.sender_id)
     await e.reply("♻️ سشن شما با موفقیت پاک شد و از فایل‌های سرور حذف گردید.\nبرای شروع مجدد /login را بزنید.")
 
-async def health(request): return web.Response(text="OK")
+async def health(request):
+    try:
+        # Check DB connection
+        import aiosqlite
+        async with aiosqlite.connect(db.DB_PATH) as conn:
+            await conn.execute("SELECT 1")
+        
+        # Check bot connection
+        if not BOT.is_connected():
+            return web.Response(text="Bot Disconnected", status=503)
+            
+        return web.Response(text="OK")
+    except Exception as e:
+        return web.Response(text=f"Error: {str(e)}", status=500)
+
 
 async def start_web(port):
     app = web.Application()
