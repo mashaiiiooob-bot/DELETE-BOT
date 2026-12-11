@@ -2,7 +2,7 @@ from telethon import Button
 
 def get_main_menu():
     return [
-        [Button.inline("👤 وضعیت", b"status"), Button.inline("📊 آمار زنده", b"live_stats"), Button.inline("👻 پروفایل سایه", b"ghost_btn"), Button.inline("🪞 آینه دیجیتال", b"mirror_btn"), Button.inline("🌐 پنل وب", b"web_panel")],
+        [Button.inline("👤 وضعیت", b"status"), Button.inline("📊 آمار زنده", b"live_stats"), Button.inline("👻 پروفایل سایه", b"ghost_btn"), Button.inline("🪞 آینه دیجیتال", b"mirror_btn"), Button.inline("🌐 پنل وب", b"web_panel"), Button.inline("🕸 گراف شبکه", b"osint_graph")],
         [Button.inline("📋 لیست چت‌ها", b"inventory"), Button.inline("📥 خروجی گرفتن", b"export")],
         [Button.inline("⚠️ پاک‌سازی کل اکانت", b"wipe_menu")],
         [Button.inline("🚪 خروج از اکانت", b"logout"), Button.inline("🚨 قفل اضطراری", b"panic")],
