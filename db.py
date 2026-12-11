@@ -5,7 +5,8 @@ async def init_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_uid INTEGER, tg_uid INTEGER, meta TEXT, UNIQUE(bot_uid, tg_uid))")
         await db.execute("CREATE TABLE IF NOT EXISTS states (uid INTEGER PRIMARY KEY, state TEXT)")
-        await db.execute("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, action TEXT, status TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)")
+        await db.execute("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, action TEXT, status TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)
+        await db.execute("CREATE TABLE IF NOT EXISTS settings (uid INTEGER PRIMARY KEY, lang TEXT DEFAULT 'fa')")")
         await db.commit()
 
 async def get_meta(bot_uid, tg_uid=None):
@@ -62,3 +63,14 @@ async def get_stats():
         async with db.execute("SELECT COUNT(*) FROM logs WHERE action='wipe'") as cur:
             total_wipes = (await cur.fetchone())[0]
     return {"users": total_users, "wipes": total_wipes}
+
+async def get_lang(uid):
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT lang FROM settings WHERE uid=?", (uid,)) as cur:
+            row = await cur.fetchone()
+            return row[0] if row else "fa"
+
+async def set_lang(uid, lang):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("INSERT OR REPLACE INTO settings (uid, lang) VALUES (?, ?)", (uid, lang))
+        await db.commit()

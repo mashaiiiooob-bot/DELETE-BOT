@@ -375,6 +375,46 @@ async def help_cmd(e):
     """
     await e.reply(help_text, buttons=get_back_menu())
 
+
+@BOT.on(events.CallbackQuery(data=b"toggle_lang"))
+async def toggle_lang(e):
+    current = await db.get_lang(e.sender_id)
+    new_lang = "en" if current == "fa" else "fa"
+    await db.set_lang(e.sender_id, new_lang)
+    await e.answer(f"Language changed to {new_lang.upper()}", alert=True)
+    # آپدیت منو
+    await e.edit("Language updated. Use /start to see the menu." if new_lang == "en" else "زبان تغییر کرد. /start را بزنید.", buttons=None)
+
+
+@BOT.on(events.NewMessage(pattern=r"^/backup_sessions$"))
+async def backup_sessions(e):
+    if e.sender_id != ADMIN_ID: return
+    import zipfile
+    zip_name = f"sessions_backup_{int(time.time())}.zip"
+    try:
+        with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
+            for root, _, files in os.walk("sessions"):
+                for f in files:
+                    zf.write(os.path.join(root, f), f)
+        await e.reply(file=zip_name, caption="🗂 بکاپ کل سشن‌ها")
+    except Exception as err:
+        await e.reply(f"خطا: {err}")
+    finally:
+        if os.path.exists(zip_name): os.remove(zip_name)
+
+
+async def send_temp(e, text, delay=10, **kwargs):
+    """Sends a message and deletes it after delay seconds."""
+    msg = await e.reply(text, **kwargs)
+    async def delete_later():
+        await asyncio.sleep(delay)
+        try:
+            await msg.delete()
+        except:
+            pass
+    asyncio.create_task(delete_later())
+    return msg
+
 async def health(request):
     try:
         # Check DB connection

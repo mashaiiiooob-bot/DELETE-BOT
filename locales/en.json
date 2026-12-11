@@ -1,0 +1,11 @@
+{
+  "welcome": "Hello {name} 👋\nChoose from the menu below:",
+  "login_prompt": "Please enter your phone: /login +1...",
+  "code_sent": "Code sent. Send it as /code 12345",
+  "logged_in": "Successfully logged in as {name}",
+  "not_logged_in": "You are not logged in.",
+  "rate_limited": "Too fast! Slow down.",
+  "wipe_warning": "⚠️ WARNING\nAre you sure you want to wipe everything?\nCode: {code}",
+  "wipe_done": "✅ Done!\nOK: {ok}\nFailed: {fail}\nBlocked: {blocked}",
+  "invalid_code": "Invalid code."
+}
