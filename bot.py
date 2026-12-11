@@ -10,6 +10,7 @@ from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 
 from ghost_profile import generate_ghost_profile
+from mirror_engine import analyze_mirror
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
 from utils.logger import logger
@@ -235,6 +236,13 @@ async def callback_handler(e):
         else:
             await e.answer("ابتدا لاگین کنید.", alert=True)
             
+    elif e.data == b"mirror_btn":
+        c = await auth.get_client(e.sender_id)
+        if not c: return await e.answer("لاگین کنید.", alert=True)
+        await e.answer("در حال تحلیل...")
+        report = await analyze_mirror(c, e.sender_id)
+        await e.respond(report)
+        
     elif e.data == b"live_stats":
         import psutil
         import shutil
@@ -529,6 +537,17 @@ async def confirm_ultimate(e):
     msg = await e.reply("☢️ در حال نابودسازی ردپا...")
     stats = await ultimate_wipe(c, e.sender_id)
     await msg.edit(f"✅ **پایان نابودسازی**\n\n🔒 سشن‌های بسته شده: {stats['sessions_killed']}\n🚫 آنبلاک شده‌ها: {stats['unblocked']}\n👤 پروفایل پاک شد: {stats['cleared_profile']}")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/mirror$"))
+async def mirror_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    msg = await e.reply("🪞 در حال تحلیل داده‌های شما... (چند ثانیه صبر کنید)")
+    report = await analyze_mirror(c, e.sender_id)
+    await msg.edit(report)
 
 async def health(request):
     try:
