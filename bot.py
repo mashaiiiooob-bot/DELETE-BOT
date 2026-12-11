@@ -1242,6 +1242,30 @@ async def console_cmd(e):
         
     await console.log("✅ اسکن کامل شد!", 10, 10)
 
+
+@BOT.on(events.NewMessage(pattern=r"^/radio\s+(.+)$"))
+async def radio_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    file_path = e.pattern_match.group(1).strip()
+    
+    # Verify file exists
+    import os
+    if not os.path.exists(file_path):
+        return await e.reply(f"❌ فایل `{file_path}` پیدا نشد.")
+        
+    # Get app instance
+    import aiohttp
+    from aiohttp import web
+    # We need to pass the app instance. For simplicity, we'll create a global ref.
+    global WEB_APP
+    if 'WEB_APP' not in globals():
+        return await e.reply("سرور وب فعال نیست.")
+        
+    token = await create_stream_token(WEB_APP, file_path)
+    base_url = __import__('os').environ.get("WEBHOOK_URL", "http://localhost:8080")
+    
+    await e.reply(f"🎧 [پخش زنده رادیو]({base_url}/radio/{token})\n\nفایل: `{file_path}`", link_preview=False)
+
 async def health(request):
     try:
         # Check DB connection
@@ -1260,12 +1284,15 @@ async def health(request):
 
 async def start_web(port):
     app = web.Application()
+    global WEB_APP
+    WEB_APP = app
     app.router.add_get("/health", health)
     app.router.add_get("/dash/{token}", dashboard_handler)
     app.router.add_get("/premium/{token}", premium_dashboard_handler)
     app.router.add_get("/native/{token}", native_app_handler)
     app.router.add_get("/osint/{token}", network_handler)
     register_routes(app)
+    register_stream_routes(app)
     webhook_url = os.environ.get("WEBHOOK_URL")
     if webhook_url:
         handler = BOT.webhook_handler()
