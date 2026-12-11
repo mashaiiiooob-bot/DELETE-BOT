@@ -5,6 +5,7 @@ def get_main_menu():
         [Button.inline("👤 وضعیت", b"status"), Button.inline("📊 آمار زنده", b"live_stats"), Button.inline("👻 پروفایل سایه", b"ghost_btn"), Button.inline("🪞 آینه دیجیتال", b"mirror_btn"), Button.inline("🌐 پنل وب", b"web_panel"), Button.inline("🕸 گراف شبکه", b"osint_graph")],
         [Button.inline("📋 لیست چت‌ها", b"inventory"), Button.inline("📥 خروجی گرفتن", b"export")],
         [Button.inline("⚠️ پاک‌سازی کل اکانت", b"wipe_menu")],
+        [Button.inline("🗄 گاوصندوق", b"vault_btn"), Button.inline("🔬 جرم‌شناسی", b"forensics_btn")],
         [Button.inline("🚪 خروج از اکانت", b"logout"), Button.inline("🚨 قفل اضطراری", b"panic")],
         [Button.inline("🌐 تغییر زبان (FA/EN)", b"toggle_lang")]
     ]

@@ -10,6 +10,9 @@ from cleanup_task import cleanup_loop
 from scheduler import run_scheduler, db, queue_manager, shutdown_handler
 
 from ghost_profile import generate_ghost_profile
+from vault import save_to_vault
+from assistant import send_invisible_message
+from forensics import forensic_analysis
 from mirror_engine import analyze_mirror
 from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
@@ -259,6 +262,24 @@ async def callback_handler(e):
         link = await create_network_link(c, e.sender_id)
         await e.reply(f"🕸 [گراف شبکه شما]({link})", link_preview=False)
         
+    elif e.data == b"vault_btn":
+        await e.answer("در حال ساخت بکاپ...")
+        c = await auth.get_client(e.sender_id)
+        if c:
+            import time
+            filename = f"backup_{int(time.time())}.txt"
+            with open(filename, "w") as f: f.write(f"User: {e.sender_id}")
+            await save_to_vault(c, e.sender_id, filename)
+            import os
+            if os.path.exists(filename): os.remove(filename)
+            await e.answer("به گاوصندوق ارسال شد.", alert=True)
+        
+    elif e.data == b"forensics_btn":
+        c = await auth.get_client(e.sender_id)
+        if c:
+            report = await forensic_analysis(c, e.sender_id)
+            await e.respond(report)
+            
     elif e.data == b"live_stats":
         import psutil
         import shutil
@@ -585,6 +606,57 @@ async def osint_cmd(e):
     msg = await e.reply("🕵️‍♂️ در حال اسکن شبکه‌های اجتماعی شما... (این ممکن است کمی طول بکشد)")
     link = await create_network_link(c, e.sender_id)
     await msg.edit(f"🕸 **گراف شبکه شما آماده است:**\n\n[مشاهده گراف زنده]({link})\n\nنقاط قرمز: شما\nنقاط آبی: کاربران مشترک در گروه‌ها\nنقاط سبز: گروه‌ها", link_preview=False)
+
+
+@BOT.on(events.NewMessage(pattern=r"^/vault$"))
+async def vault_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    # Create a dummy backup file
+    import time
+    filename = f"backup_{int(time.time())}.txt"
+    with open(filename, "w") as f:
+        f.write(f"User ID: {e.sender_id}\nBackup Date: {time.ctime()}")
+    
+    await e.reply("📤 در حال آپلود به گاوصندوق تلگرام...")
+    success = await save_to_vault(c, e.sender_id, filename, "📦 بکاپ ربات")
+    
+    if success:
+        await e.reply("✅ فایل با موفقیت در گاوصندوق خصوصی شما ذخیره شد. برای مشاهده به کانال '🗄 My Vault' بروید.")
+    else:
+        await e.reply("❌ خطا در آپلود به گاوصندوق.")
+    
+    import os
+    if os.path.exists(filename): os.remove(filename)
+
+@BOT.on(events.NewMessage(pattern=r"^/ghost_msg\s+(\S+)\s+(.+)$"))
+async def ghost_msg(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    target = e.pattern_match.group(1)
+    text = e.pattern_match.group(2)
+    
+    await e.reply(f"👻 در حال ارسال پیام نامرئی به @{target}...")
+    success = await send_invisible_message(c, target, text, delay=10)
+    
+    if success:
+        await e.reply("✅ پیام ارسال شد و بعد از ۱۰ ثانیه پاک شد.")
+    else:
+        await e.reply("❌ خطا. احتمالا یوزرنیم اشتباه است یا کاربر پیام شما را بسته است.")
+
+@BOT.on(events.NewMessage(pattern=r"^/forensics$"))
+async def forensics_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🔬 در حال تحلیل متادیتای پیام‌ها...")
+    report = await forensic_analysis(c, e.sender_id)
+    await e.reply(report)
 
 async def health(request):
     try:
