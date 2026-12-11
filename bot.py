@@ -2,7 +2,8 @@ import asyncio, os, time, json, random, string
 from collections import defaultdict
 from aiohttp import web
 from telethon import TelegramClient, events, Button
-import config, wiper, auth, session_store, db, db, queue_manager, shutdown_handler
+import config, wiper, auth, session_store, db
+from backup import create_backup, db, queue_manager, shutdown_handler
 from utils.logger import logger
 from handlers.ui import get_main_menu, get_wipe_confirm, get_back_menu
 
@@ -11,10 +12,23 @@ BOT = TelegramClient("bot_session", config.API_ID, config.API_HASH, proxy=__impo
 PENDING = {}
 RATE_LIMIT = defaultdict(list)
 
+BLOCKED_USERS = {}
 async def is_rate_limited(uid):
     now = time.time()
-    RATE_LIMIT[uid] = [t for t in RATE_LIMIT[uid] if now - t < 60]
-    if len(RATE_LIMIT[uid]) > 10: return True
+    
+    # Check if user is temporarily banned
+    if uid in BLOCKED_USERS:
+        if now < BLOCKED_USERS[uid]:
+            return True
+        else:
+            del BLOCKED_USERS[uid]
+            
+    RATE_LIMIT[uid] = [t for t in RATE_LIMIT[uid] if now - t < 10] # 10 seconds window
+    if len(RATE_LIMIT[uid]) > 3:
+        # Ban for 5 minutes
+        BLOCKED_USERS[uid] = now + 300
+        logger.warning(f"User {uid} banned for spamming.")
+        return True
     RATE_LIMIT[uid].append(now)
     return False
 
@@ -163,6 +177,15 @@ async def callback_handler(e):
         
         await queue_manager.queue.put(do_wipe)
         
+    elif e.data == b"backup_db":
+        await e.answer("در حال ساخت بکاپ...")
+        path = await create_backup()
+        if path:
+            await e.respond(file=path, caption="بکاپ دیتابیس ربات")
+            os.remove(path)
+        else:
+            await e.answer("دیتابیس خالی است.", alert=True)
+            
     elif e.data == b"logout":
         await auth.logout(e.sender_id)
         await e.edit("خارج شدید. برای ورود مجدد /login را بزنید.", buttons=None)
@@ -202,6 +225,34 @@ async def admin_broadcast(e):
         except:
             pass
     await e.reply(f"پیام به {success} کاربر ارسال شد.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/backup$"))
+async def manual_backup(e):
+    if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("در حال ساخت بکاپ از دیتابیس...")
+    path = await create_backup()
+    if not path: return await e.reply("دیتابیس خالی است.")
+    
+    try:
+        # ارسال به Saved Messages خود کاربر
+        me = await c.get_me()
+        await c.send_file(me.id, path, caption=f"Backup Date: {time.strftime('%Y-%m-%d %H:%M')}")
+        await e.reply("✅ بکاپ با موفقیت به Saved Messages شما ارسال شد.")
+    except Exception as err:
+        await e.reply(f"خطا در ارسال: {err}")
+    finally:
+        if os.path.exists(path): os.remove(path)
+
+
+@BOT.on(events.NewMessage(pattern=r"^/reset$"))
+async def reset_session(e):
+    if await is_rate_limited(e.sender_id): return
+    await auth.logout(e.sender_id)
+    await e.reply("♻️ سشن شما با موفقیت پاک شد و از فایل‌های سرور حذف گردید.\nبرای شروع مجدد /login را بزنید.")
 
 async def health(request): return web.Response(text="OK")
 
