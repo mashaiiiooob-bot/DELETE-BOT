@@ -1,0 +1,8 @@
+API_ID = 0
+API_HASH = ""
+PHONE = ""
+PASSWORD = ""
+SESSION = "wipe_session"
+BOT_TOKEN = ""
+# comma-separated admin user IDs allowed to use the bot
+ADMIN_IDS = [0]
