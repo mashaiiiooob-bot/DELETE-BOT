@@ -22,9 +22,23 @@ async def _call(coro_factory, label, sem):
                 return False, str(e)
         return False, "retries exhausted"
 
+import json, os
+CACHE_FILE = "inventory_cache.json"
+
 async def inventory(client):
-    dialogs = await client.get_dialogs()
-    return [{"kind": type(d.entity).__name__, "id": d.id, "name": d.name or "(no name)", "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
+    try:
+        dialogs = await client.get_dialogs()
+        data = [{"kind": type(d.entity).__name__, "id": d.id, "name": d.name or "(no name)", "is_bot": isinstance(d.entity, User) and getattr(d.entity, "bot", False)} for d in dialogs]
+        # ذخیره کش برای مواقع ضروری
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return data
+    except Exception as e:
+        # اگه نتونست به تلگرام وصل شه، از کش می‌خونه
+        if os.path.exists(CACHE_FILE):
+            with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        raise e
 
 async def wipe(client, me_id, progress=None, keyword_filter=None):
     dialogs = await client.get_dialogs()

@@ -109,8 +109,16 @@ async def export_data(e):
     await e.reply(file=("inventory.json", data.encode()))
 
 @BOT.on(events.NewMessage(pattern=r"^/wipe$"))
+WIPE_COOLDOWN = {}
 async def wipe_cmd(e):
     if await is_rate_limited(e.sender_id): return await e.reply("Rate limited.")
+    
+    now = time.time()
+    last_wipe = WIPE_COOLDOWN.get(e.sender_id, 0)
+    if now - last_wipe < 3600: # 1 hour cooldown
+        remain = int((3600 - (now - last_wipe)) / 60)
+        return await e.reply(f"⏳ شما به تازگی از این قابلیت استفاده کرده‌اید. لطفاً {remain} دقیقه دیگر تلاش کنید.")
+        
     c = await auth.get_client(e.sender_id)
     if not c: return await e.reply("not logged in")
     code = ''.join(random.choices(string.digits, k=6))
@@ -132,10 +140,11 @@ async def confirm(e):
     async def progress(done, total, name, stats):
         await msg.edit(f"{done}/{total} | ok={stats['ok']} | fail={stats['fail']}")
     async def do_wipe():
-        stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
+        WIPE_COOLDOWN[e.sender_id] = time.time()
+    stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
             await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
         await msg.edit(f"done. ok={stats['ok']} fail={stats['fail']} blocked={stats['blocked']}")
-    await queue_manager.queue.put(do_wipe)
+    await queue_manager.queue.put(do_wipe, priority=1 if e.sender_id == ADMIN_ID else 10)
 
 # Healthcheck + Webhook server
 
@@ -188,11 +197,12 @@ async def callback_handler(e):
                 await e.edit(f"در حال پاک کردن: {done}/{total}\n✅ موفق: {stats['ok']} | ❌ خطا: {stats['fail']}")
         
         async def do_wipe():
-            stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
+            WIPE_COOLDOWN[e.sender_id] = time.time()
+    stats = await wiper.wipe(c, me.id, progress, p.get('filter'))
             await db.add_log(e.sender_id, 'wipe', f'ok:{stats["ok"]} fail:{stats["fail"]}')
             await e.edit(f"✅ **پایان!**\nموفق: {stats['ok']}\nناموفق: {stats['fail']}\nبلاک شده: {stats['blocked']}", buttons=get_back_menu())
         
-        await queue_manager.queue.put(do_wipe)
+        await queue_manager.queue.put(do_wipe, priority=1 if e.sender_id == ADMIN_ID else 10)
         
     elif e.data == b"backup_db":
         await e.answer("در حال ساخت بکاپ...")
@@ -310,6 +320,18 @@ async def set_proxy(e):
     os.environ["PROXY_URL"] = proxy_url
     await e.reply(f"✅ پروکسی موقتاً به {proxy_url} تغییر یافت. (ربات ری‌استارت شد)")
 
+
+
+@BOT.on(events.NewMessage(pattern=r"^/panic$"))
+async def panic_command(e):
+    if await is_rate_limited(e.sender_id): return
+    await auth.logout(e.sender_id)
+    await e.reply("🚨 **قفل اضطراری فعال شد!**\n\nسشن تلگرام شما بلافاصله از سرورها پاک شد.\nربات هیچ دسترسی به اکانت شما ندارد.\nبرای شروع مجدد /login بزنید.", buttons=None)
+
+@BOT.on(events.CallbackQuery(data=b"panic"))
+async def panic_button(e):
+    await auth.logout(e.sender_id)
+    await e.edit("🚨 **قفل اضطراری فعال شد!**\n\nسشن شما پاک شد و ربات دیگر دسترسی به اکانت شما ندارد.", buttons=None)
 
 async def health(request):
     try:

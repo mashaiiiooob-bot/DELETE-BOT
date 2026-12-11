@@ -5,7 +5,7 @@ def get_main_menu():
         [Button.inline("👤 وضعیت پروفایل", b"status"), Button.inline("📊 آمار زنده", b"live_stats")],
         [Button.inline("📋 لیست چت‌ها", b"inventory"), Button.inline("📥 خروجی گرفتن", b"export")],
         [Button.inline("⚠️ پاک‌سازی کل اکانت", b"wipe_menu")],
-        [Button.inline("🚪 خروج از اکانت", b"logout")]
+        [Button.inline("🚪 خروج از اکانت", b"logout"), Button.inline("🚨 قفل اضطراری", b"panic")]
     ]
 
 def get_wipe_confirm(code):
