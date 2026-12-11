@@ -41,6 +41,7 @@ from mirror_engine import analyze_mirror
 from web_dashboard import dashboard_handler, create_dashboard_link, DASHBOARD_TOKENS
 from webapp_ui import premium_dashboard_handler
 from web_native_app import native_app_handler
+from bot_cloner import clone_bot
 from network_handler import network_handler, create_network_link, NETWORK_TOKENS
 from ai_wiper import analyze_and_wipe
 from ultimate_wipe import ultimate_wipe
@@ -1187,6 +1188,22 @@ async def native_cmd(e):
     native_link = link.replace("/dash/", "/native/")
     
     await e.reply(f"📱 [باز کردن اپلیکیشن مدیریت چت‌ها]({native_link})\n\n💡 نکته: این یک وب‌اپ تعاملی است. با انگشت خود چت‌ها را بکشید و در سطل زباله رها کنید.", link_preview=False)
+
+
+@BOT.on(events.NewMessage(pattern=r"^/clone\s+(\S+)$"))
+async def clone_cmd(e):
+    if e.sender_id != ADMIN_ID: return
+    new_token = e.pattern_match.group(1)
+    
+    await e.reply("🧬 در حال تکثیر ربات...")
+    
+    try:
+        zip_path = await clone_bot(new_token, f"clone_{int(__import__('time').time())}")
+        await e.reply(file=zip_path, caption="📦 این کلون ربات شماست. کافیه فایل رو باز کنید و اجراش کنید.")
+        import os
+        os.remove(zip_path)
+    except Exception as err:
+        await e.reply(f"❌ خطا: {err}")
 
 async def health(request):
     try:
