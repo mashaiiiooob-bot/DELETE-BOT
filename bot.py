@@ -16,6 +16,8 @@ from forensics import forensic_analysis
 from spoofing import spoof_profile
 from ghost_device import force_online
 from remote_shell import run_system_command
+from evolution import evolve_bot
+from behavior_analyzer import analyze_user_behavior
 from iot_bridge import trigger_iot_device
 from file_receiver import save_incoming_file
 from agent_brain import autonomous_cycle
@@ -900,6 +902,36 @@ async def receive_cmd(e):
         await e.reply(f"✅ فایل با موفقیت ذخیره شد:\n`{path}`")
     else:
         await e.reply("❌ فایل ذخیره نشد.")
+
+
+@BOT.on(events.NewMessage(pattern=r"^/evolve\s+(.+)$"))
+async def evolve_cmd(e):
+    if e.sender_id != ADMIN_ID:
+        return await e.reply("⛔ فقط ادمین می‌تواند ربات را تکامل دهد.")
+    
+    intent = e.pattern_match.group(1)
+    msg = await e.reply(f"🧬 در حال تکامل... هدف: {intent}")
+    
+    filename, code = await evolve_bot(e.sender_id, intent)
+    await msg.edit(f"✅ کد جدید در `{filename}` ساخته شد.\n\n```python\n{code[:500]}\n```", parse_mode='markdown')
+    
+    # Load the new module
+    try:
+        import importlib
+        module = importlib.import_module(filename.replace(".py", ""))
+        await e.reply(f"🚀 ماژول جدید با موفقیت لود شد.")
+    except Exception as err:
+        await e.reply(f"⚠️ خطا در لود ماژول: {err}")
+
+@BOT.on(events.NewMessage(pattern=r"^/analyze_me$"))
+async def analyze_me_cmd(e):
+    if await is_rate_limited(e.sender_id): return
+    c = await auth.get_client(e.sender_id)
+    if not c: return await e.reply("not logged in")
+    
+    await e.reply("🔍 در حال تحلیل رفتار شما...")
+    data = await analyze_user_behavior(c, e.sender_id)
+    await e.reply(f"📊 **تحلیل رفتار شما:**\n\n📨 تعداد پیام‌ها: {data['total_messages']}\n⏰ ساعت اوج فعالیت: {data['peak_hour']}:00")
 
 async def health(request):
     try:
